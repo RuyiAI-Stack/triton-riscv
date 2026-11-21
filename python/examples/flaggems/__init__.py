@@ -195,6 +195,7 @@ from .arctan_ import arctan_
 from .arctanh_ import arctanh_
 from .argmax import argmax
 from .argmin import argmin
+from .as_strided_copy import as_strided_copy, as_strided_copy_out
 from .asinh import asinh, asinh_out
 from .asinh_ import asinh_
 from .assert_async import _assert_async
@@ -256,6 +257,7 @@ from .clamp import (
 )
 from .clamp_max import clamp_max, clamp_max_, clamp_max_out
 from .clip import clip, clip_
+from .clone import clone
 from .col2im import col2im
 from .combinations import combinations
 from .concatenate import concatenate
@@ -283,6 +285,7 @@ from .cumulative_trapezoid import cumulative_trapezoid
 from .diag import diag
 from .diag_embed import diag_embed
 from .diagonal import diagonal_backward
+from .diagonal_copy import diagonal_copy
 from .diff import diff
 from .digamma_ import digamma_
 from .dist import dist
@@ -424,6 +427,7 @@ from .margin_ranking_loss import margin_ranking_loss
 from .masked_fill import masked_fill, masked_fill_
 from .masked_scatter import masked_scatter, masked_scatter_
 from .masked_select import masked_select
+from .masked_select_backward import masked_select_backward
 from .max import max, max_dim
 from .max_pool2d_with_indices import (
     max_pool2d_backward,
@@ -457,6 +461,7 @@ from .nanquantile import (
     nanquantile_scalar,
     nanquantile_scalar_out,
 )
+from .narrow_copy import narrow_copy
 from .native_group_norm import native_group_norm
 from .native_norm import native_norm
 from .ne import ne, ne_scalar
@@ -490,6 +495,7 @@ from .per_token_group_quant_fp8 import (
     SUPPORTED_FP8_DTYPE,
     per_token_group_quant_fp8,
 )
+from .permute_copy import permute_copy
 from .pixel_shuffle import pixel_shuffle
 from .pixel_unshuffle import pixel_unshuffle, pixel_unshuffle_out
 from .poisson_nll_loss import poisson_nll_loss
@@ -551,6 +557,7 @@ from .segment_reduce import (
     segment_reduce_out,
 )
 from .select_backward import select_backward
+from .select_copy import select_copy
 from .select_scatter import select_scatter
 from .selu import selu
 from .selu_ import selu_
@@ -561,6 +568,7 @@ from .silu import silu, silu_, silu_backward
 from .sin import sin, sin_
 from .sinh_ import sinh_
 from .slice_backward import slice_backward
+from .slice_copy import slice_copy, slice_copy_out
 from .slice_scatter import slice_scatter
 from .smooth_l1_loss import (
     smooth_l1_loss,
@@ -992,7 +1000,11 @@ from .sparse_csc_tensor import sparse_csc_tensor
 from .sparse_csr_tensor import sparse_csr_tensor
 from .sparse_mask import sparse_mask
 from .sparse_resize_ import sparse_resize_
+from .split_copy import split_copy
+from .split_with_sizes_copy import split_with_sizes_copy
+from .squeeze_copy import squeeze_copy
 from .to_dense_backward import to_dense_backward
+from .unfold_copy import unfold_copy
 from .values_copy import values_copy
 from ._coalesced_ import _coalesced_
 from ._indices_copy import _indices_copy
@@ -1103,7 +1115,12 @@ from .ldexp import ldexp, ldexp_out
 from .ldexp_ import ldexp_
 from .not_equal import not_equal, not_equal_scalar
 from .or_tensor import or_tensor
+from .transpose_copy import transpose_copy
 from .triplet_margin_loss import triplet_margin_loss
+from .unbind_copy import unbind_copy
+from .view_as_complex_copy import view_as_complex_copy
+from .view_as_real_copy import view_as_real_copy
+from .view_copy import view_copy
 from .xlogy import (
     xlogy,
     xlogy_out,
@@ -1306,6 +1323,8 @@ __all__ = [
     "arctanh_",
     "argmax",
     "argmin",
+    "as_strided_copy",
+    "as_strided_copy_out",
     "asinh",
     "asinh_",
     "asinh_out",
@@ -1389,6 +1408,7 @@ __all__ = [
     "clamp_tensor_",
     "clip",
     "clip_",
+    "clone",
     "col2im",
     "combinations",
     "concatenate",
@@ -1424,6 +1444,7 @@ __all__ = [
     "diag",
     "diag_embed",
     "diagonal_backward",
+    "diagonal_copy",
     "diff",
     "digamma_",
     "dist",
@@ -1617,6 +1638,7 @@ __all__ = [
     "masked_scatter",
     "masked_scatter_",
     "masked_select",
+    "masked_select_backward",
     "max",
     "max_dim",
     "max_pool2d_backward",
@@ -1652,6 +1674,7 @@ __all__ = [
     "nanquantile_out",
     "nanquantile_scalar",
     "nanquantile_scalar_out",
+    "narrow_copy",
     "native_group_norm",
     "native_norm",
     "ne",
@@ -1685,6 +1708,7 @@ __all__ = [
     "pairwise_distance",
     "pdist",
     "per_token_group_quant_fp8",
+    "permute_copy",
     "pixel_shuffle",
     "pixel_unshuffle",
     "pixel_unshuffle_out",
@@ -1759,6 +1783,7 @@ __all__ = [
     "segment_reduce",
     "segment_reduce_out",
     "select_backward",
+    "select_copy",
     "select_scatter",
     "selu",
     "selu_",
@@ -1775,6 +1800,8 @@ __all__ = [
     "sin_",
     "sinh_",
     "slice_backward",
+    "slice_copy",
+    "slice_copy_out",
     "slice_scatter",
     "smooth_l1_loss",
     "smooth_l1_loss_backward",
@@ -1859,11 +1886,14 @@ __all__ = [
     "special_zeta_scalar_tensor_out",
     "special_zeta_tensor_scalar",
     "special_zeta_tensor_scalar_out",
+    "split_copy",
+    "split_with_sizes_copy",
     "sqrt",
     "sqrt_",
     "square",
     "square_",
     "square_out",
+    "squeeze_copy",
     "stack",
     "std",
     "sub",
@@ -2297,4 +2327,10 @@ __all__ = [
     "sign",
     "sinc",
     "std_mean",
+    "transpose_copy",
+    "unbind_copy",
+    "unfold_copy",
+    "view_as_complex_copy",
+    "view_as_real_copy",
+    "view_copy",
 ]
