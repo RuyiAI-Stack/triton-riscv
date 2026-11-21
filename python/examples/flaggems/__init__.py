@@ -158,6 +158,9 @@ from ._native_batch_norm_legit_no_training import _native_batch_norm_legit_no_tr
 from ._neg_view_copy import _neg_view_copy, _neg_view_copy_out
 from ._nested_sum_backward import _nested_sum_backward
 from ._new_zeros_with_same_feature_meta import _new_zeros_with_same_feature_meta
+from ._pad_circular import _pad_circular
+from ._pad_enum import _pad_enum
+from ._pad_packed_sequence import _pad_packed_sequence
 from ._pdist_backward import _pdist_backward
 from ._pdist_forward import _pdist_forward
 from ._philox_normal_ import _philox_normal_
@@ -254,6 +257,12 @@ from .bitwise_right_shift import bitwise_right_shift
 from .block_diag import block_diag
 from .bmm import bmm, bmm_out
 from .cartesian_prod import run as cartesian_prod
+from .cast_Byte import cast_Byte
+from .cast_Char import cast_Char
+from .cast_Double import cast_Double
+from .cast_Float import cast_Float
+from .cast_Long import cast_Long
+from .cast_Short import cast_Short
 from .cat import cat, cat_out
 from .cdist import _cdist_backward, _cdist_forward, cdist
 from .ceil import ceil, ceil_, ceil_out
@@ -551,7 +560,11 @@ from .range import range
 from .ravel import ravel
 from .reciprocal import reciprocal, reciprocal_
 from .reflection_pad1d import reflection_pad1d, reflection_pad1d_out
+from .reflection_pad1d_backward import reflection_pad1d_backward
 from .reflection_pad2d import reflection_pad2d, reflection_pad2d_out
+from .reflection_pad2d_backward import reflection_pad2d_backward
+from .reflection_pad3d import reflection_pad3d, reflection_pad3d_out
+from .reflection_pad3d_backward import reflection_pad3d_backward
 from .relu import relu, relu_
 from .relu6 import relu6
 from .remainder import remainder, remainder_
@@ -564,7 +577,13 @@ from .repeat_interleave import (
     repeat_interleave_tensor,
 )
 from .replication_pad1d import replication_pad1d, replication_pad1d_out
+from .replication_pad1d_backward import replication_pad1d_backward
+from .replication_pad2d_backward import (
+    replication_pad2d_backward,
+    replication_pad2d_backward_grad_input,
+)
 from .replication_pad3d import replication_pad3d
+from .replication_pad3d_backward import replication_pad3d_backward
 from .reshape_as import reshape_as
 from .resize import resize, resize_
 from .resize_as import resize_as, resize_as_
@@ -1038,6 +1057,7 @@ from .sparse_csc_tensor import sparse_csc_tensor
 from .sparse_csr_tensor import sparse_csr_tensor
 from .sparse_mask import sparse_mask
 from .sparse_resize_ import sparse_resize_
+from .spdiags import spdiags
 from .split_copy import split_copy
 from .split_with_sizes_copy import split_with_sizes_copy
 from .squeeze_copy import squeeze_copy
@@ -1304,6 +1324,9 @@ __all__ = [
     "_neg_view_copy_out",
     "_nested_sum_backward",
     "_new_zeros_with_same_feature_meta",
+    "_pad_circular",
+    "_pad_enum",
+    "_pad_packed_sequence",
     "_pdist_backward",
     "_pdist_forward",
     "_philox_normal_",
@@ -1445,6 +1468,12 @@ __all__ = [
     "c_tan",
     "c_tanh",
     "cartesian_prod",
+    "cast_Byte",
+    "cast_Char",
+    "cast_Double",
+    "cast_Float",
+    "cast_Long",
+    "cast_Short",
     "cat",
     "cat_out",
     "cdist",
@@ -1813,6 +1842,7 @@ __all__ = [
     "reflection_pad1d_out",
     "reflection_pad2d",
     "reflection_pad2d_out",
+    "reflection_pad3d_backward",
     "registered_wrappers",
     "relu",
     "relu6",
@@ -1826,7 +1856,10 @@ __all__ = [
     "repeat_interleave_self_tensor",
     "repeat_interleave_tensor",
     "replication_pad1d",
+    "replication_pad1d_backward",
     "replication_pad1d_out",
+    "replication_pad2d_backward",
+    "replication_pad2d_backward_grad_input",
     "replication_pad3d",
     "resolve_conj",
     "resolve_neg",
@@ -1900,6 +1933,7 @@ __all__ = [
     "sort_stable",
     "sparse_csr_sum",
     "sparse_csr_sum_out",
+    "spdiags",
     "special_airy_ai",
     "special_airy_ai_out",
     "special_bessel_j0",
@@ -2290,6 +2324,9 @@ __all__ = [
     "cross_attention",
     "cudnn_attention_backward",
     "flash_attention_backward",
+    "reflection_pad2d_backward",
+    "reflection_pad3d",
+    "replication_pad3d_backward",
     "thnn_differentiable_lstm_cell_backward",
     "thnn_fused_gru_cell_backward",
     "topk_w8a16_fp8",
@@ -2337,6 +2374,8 @@ __all__ = [
     "_validate_sparse_csc_tensor_args",
     "_values_copy",
     "padded_dense_to_jagged_forward",
+    "reflection_pad1d_backward",
+    "reflection_pad3d_out",
     "resize",
     "resize_",
     "resize_as",
