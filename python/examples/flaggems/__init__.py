@@ -15,11 +15,13 @@ from ._batch_norm_impl_index_backward import _batch_norm_impl_index_backward
 from ._batch_norm_no_update import _batch_norm_no_update
 from ._batch_norm_with_update import _batch_norm_with_update
 from ._batch_norm_with_update_functional import _batch_norm_with_update_functional
+from ._chunk_cat import chunk_cat
 from ._compute_linear_combination import (
     _compute_linear_combination,
     _compute_linear_combination_out,
 )
 from ._conj import _conj
+from ._conj_copy import _conj_copy, _conj_copy_out
 from ._ctc_loss import _ctc_loss
 from ._ctc_loss_backward import _ctc_loss_backward
 from ._fill_mem_eff_dropout_mask_ import _fill_mem_eff_dropout_mask_
@@ -153,14 +155,22 @@ from ._masked_softmax import _masked_softmax
 from ._masked_softmax_backward import _masked_softmax_backward
 from ._native_batch_norm_legit_functional import _native_batch_norm_legit_functional
 from ._native_batch_norm_legit_no_training import _native_batch_norm_legit_no_training
+from ._neg_view_copy import _neg_view_copy, _neg_view_copy_out
 from ._nested_sum_backward import _nested_sum_backward
+from ._new_zeros_with_same_feature_meta import _new_zeros_with_same_feature_meta
 from ._pdist_backward import _pdist_backward
 from ._pdist_forward import _pdist_forward
 from ._philox_normal_ import _philox_normal_
 from ._prelu_kernel import _prelu_kernel
 from ._prelu_kernel_backward import _prelu_kernel_backward
+from ._reshape_alias_copy import _reshape_alias_copy
+from ._reshape_copy import _reshape_copy
+from ._reshape_from_tensor import _reshape_from_tensor
+from ._resize_output import _resize_output, _resize_output_
+from ._rowwise_prune import _rowwise_prune
 from ._safe_softmax import _safe_softmax
 from ._sparse_sum_backward import _sparse_sum_backward, _sparse_sum_backward_out
+from ._stack import _stack
 from ._transform_bias_rescale_qkv import _transform_bias_rescale_qkv
 from ._unsafe_masked_index import _unsafe_masked_index
 from ._unsafe_masked_index_put_accumulate import _unsafe_masked_index_put_accumulate
@@ -288,6 +298,7 @@ from .diagonal import diagonal_backward
 from .diagonal_copy import diagonal_copy
 from .diff import diff
 from .digamma_ import digamma_
+from .dim_arange import _dim_arange
 from .dist import dist
 from .div import (
     div_mode,
@@ -304,6 +315,7 @@ from .dropout_ import dropout_
 from .elu import elu, elu_, elu_backward
 from .embedding import embedding, embedding_backward
 from .embedding_dense_backward import embedding_dense_backward
+from .empty import empty
 from .eq import eq, eq_scalar, equal
 from .erf import erf, erf_
 from .erfinv_ import erfinv, erfinv_, erfinv_out
@@ -333,6 +345,7 @@ from .frexp import frexp
 from .full import full
 from .full_like import full_like
 from .functional_assert_async import _functional_assert_async
+from .fw_primal_copy import _fw_primal_copy, _fw_primal_copy_out
 from .gather import gather, gather_backward
 from .gcd import gcd, gcd_out
 from .ge import ge, ge_scalar
@@ -423,6 +436,7 @@ from .logspace import logspace
 from .logsumexp import logsumexp
 from .lt import lt, lt_scalar
 from .mT import mT
+from .make_dual_copy import _make_dual_copy, _make_dual_copy_out
 from .margin_ranking_loss import margin_ranking_loss
 from .masked_fill import masked_fill, masked_fill_
 from .masked_scatter import masked_scatter, masked_scatter_
@@ -1155,9 +1169,12 @@ __all__ = [
     "_compute_linear_combination",
     "_compute_linear_combination_out",
     "_conj",
+    "_conj_copy",
+    "_conj_copy_out",
     "_conv_depthwise2d",
     "_ctc_loss",
     "_ctc_loss_backward",
+    "_dim_arange",
     "_fill_mem_eff_dropout_mask_",
     "_foreach_abs",
     "_foreach_abs_",
@@ -1240,6 +1257,8 @@ __all__ = [
     "_fused_rms_norm_backward",
     "_fused_rms_norm_forward",
     "_fused_sgd_",
+    "_fw_primal_copy",
+    "_fw_primal_copy_out",
     "_histogramdd_from_bin_cts",
     "_histogramdd_from_bin_cts_out",
     "_histogramdd_from_bin_tensors",
@@ -1250,22 +1269,34 @@ __all__ = [
     "_list_to_tensor",
     "_logcumsumexp",
     "_logcumsumexp_out",
+    "_make_dual_copy",
+    "_make_dual_copy_out",
     "_masked_scale",
     "_masked_softmax",
     "_masked_softmax_backward",
     "_native_batch_norm_legit_functional",
     "_native_batch_norm_legit_no_training",
+    "_neg_view_copy",
+    "_neg_view_copy_out",
     "_nested_sum_backward",
+    "_new_zeros_with_same_feature_meta",
     "_pdist_backward",
     "_pdist_forward",
     "_philox_normal_",
     "_prelu_kernel",
     "_prelu_kernel_backward",
+    "_reshape_alias_copy",
+    "_reshape_copy",
+    "_reshape_from_tensor",
+    "_resize_output",
+    "_resize_output_",
+    "_rowwise_prune",
     "_safe_softmax",
     "_segment_reduce_backward",
     "_segment_reduce_backward_out",
     "_sparse_sum_backward",
     "_sparse_sum_backward_out",
+    "_stack",
     "_transform_bias_rescale_qkv",
     "_unique2",
     "_unsafe_masked_index",
@@ -1397,6 +1428,7 @@ __all__ = [
     "celu_",
     "chalf",
     "choose_qparams_optimized",
+    "chunk_cat",
     "clamp",
     "clamp_",
     "clamp_max",
@@ -1460,6 +1492,7 @@ __all__ = [
     "embedding",
     "embedding_backward",
     "embedding_dense_backward",
+    "empty",
     "eq",
     "eq_scalar",
     "equal",
