@@ -24,6 +24,22 @@ from ._conj import _conj
 from ._conj_copy import _conj_copy, _conj_copy_out
 from ._ctc_loss import _ctc_loss
 from ._ctc_loss_backward import _ctc_loss_backward
+from ._dyn_quant_matmul_4bit import _dyn_quant_matmul_4bit
+from ._fake_quantize_learnable_per_channel_affine import (
+    _fake_quantize_learnable_per_channel_affine,
+)
+from ._fake_quantize_learnable_per_channel_affine_backward import (
+    _fake_quantize_learnable_per_channel_affine_backward,
+)
+from ._fake_quantize_learnable_per_tensor_affine import (
+    _fake_quantize_learnable_per_tensor_affine,
+)
+from ._fake_quantize_learnable_per_tensor_affine_backward import (
+    _fake_quantize_learnable_per_tensor_affine_backward,
+)
+from ._fake_quantize_per_tensor_affine_cachemask_tensor_qparams import (
+    _fake_quantize_per_tensor_affine_cachemask_tensor_qparams,
+)
 from ._fill_mem_eff_dropout_mask_ import _fill_mem_eff_dropout_mask_
 from ._foreach_binary import (
     _foreach_copy,
@@ -181,6 +197,7 @@ from ._upsample_nearest_exact1d import _upsample_nearest_exact1d
 from ._weight_norm import _weight_norm
 from ._weight_norm_differentiable_backward import weight_norm_differentiable_backward
 from ._wrapped_linear_prepack import _wrapped_linear_prepack
+from ._wrapped_quantized_linear_prepacked import _wrapped_quantized_linear_prepacked
 from .abs import abs, abs_
 from .absolute import absolute
 from .acos import acos
@@ -309,6 +326,7 @@ from .cummin import cummin
 from .cumprod import cumprod, cumprod_
 from .cumsum import cumsum, cumsum_out, normed_cumsum
 from .cumulative_trapezoid import cumulative_trapezoid
+from .dequantize import dequantize
 from .diag import diag
 from .diag_embed import diag_embed
 from .diagflat import diagflat
@@ -345,6 +363,22 @@ from .expm1 import expm1, expm1_, expm1_out
 from .exponential_ import exponential_
 from .eye import eye
 from .eye_m import eye_m
+from .fake_quantize_per_channel_affine import fake_quantize_per_channel_affine
+from .fake_quantize_per_channel_affine_cachemask import (
+    fake_quantize_per_channel_affine_cachemask,
+    fake_quantize_per_channel_affine_cachemask_out,
+)
+from .fake_quantize_per_channel_affine_cachemask_backward import (
+    fake_quantize_per_channel_affine_cachemask_backward,
+)
+from .fake_quantize_per_tensor_affine import fake_quantize_per_tensor_affine
+from .fake_quantize_per_tensor_affine_cachemask import (
+    fake_quantize_per_tensor_affine_cachemask,
+    fake_quantize_per_tensor_affine_cachemask_out,
+)
+from .fake_quantize_per_tensor_affine_cachemask_backward import (
+    fake_quantize_per_tensor_affine_cachemask_backward,
+)
 from .feature_alpha_dropout import feature_alpha_dropout
 from .feature_alpha_dropout_ import feature_alpha_dropout_
 from .feature_dropout import feature_dropout, feature_dropout_
@@ -369,6 +403,7 @@ from .frexp import frexp
 from .full import full
 from .full_like import full_like
 from .functional_assert_async import _functional_assert_async
+from .fused_moving_avg_obs_fake_quant import fused_moving_avg_obs_fake_quant
 from .fw_primal_copy import _fw_primal_copy, _fw_primal_copy_out
 from .gather import gather, gather_backward
 from .gcd import gcd, gcd_out
@@ -473,6 +508,11 @@ from .logsumexp import logsumexp
 from .lt import lt, lt_scalar
 from .mT import mT
 from .make_dual_copy import _make_dual_copy, _make_dual_copy_out
+from .make_per_channel_quantized_tensor import _make_per_channel_quantized_tensor
+from .make_per_tensor_quantized_tensor import (
+    _make_per_tensor_quantized_tensor,
+    _make_per_tensor_quantized_tensor_out,
+)
 from .margin_ranking_loss import margin_ranking_loss
 from .masked_fill import masked_fill, masked_fill_
 from .masked_scatter import masked_scatter, masked_scatter_
@@ -567,6 +607,8 @@ from .pow import (
 from .prelu import prelu
 from .prod import prod, prod_dim
 from .quantile import quantile
+from .quantize_per_channel import quantize_per_channel, quantize_per_channel_out
+from .quantize_per_tensor import quantize_per_tensor, quantize_per_tensor_out
 from .quantized_batch_norm import quantized_batch_norm, quantized_batch_norm_out
 from .rand import rand
 from .rand_like import rand_like
@@ -1241,6 +1283,12 @@ __all__ = [
     "_ctc_loss",
     "_ctc_loss_backward",
     "_dim_arange",
+    "_dyn_quant_matmul_4bit",
+    "_fake_quantize_learnable_per_channel_affine",
+    "_fake_quantize_learnable_per_channel_affine_backward",
+    "_fake_quantize_learnable_per_tensor_affine",
+    "_fake_quantize_learnable_per_tensor_affine_backward",
+    "_fake_quantize_per_tensor_affine_cachemask_tensor_qparams",
     "_fill_mem_eff_dropout_mask_",
     "_foreach_abs",
     "_foreach_abs_",
@@ -1337,6 +1385,9 @@ __all__ = [
     "_logcumsumexp_out",
     "_make_dual_copy",
     "_make_dual_copy_out",
+    "_make_per_channel_quantized_tensor",
+    "_make_per_tensor_quantized_tensor",
+    "_make_per_tensor_quantized_tensor_out",
     "_masked_scale",
     "_masked_softmax",
     "_masked_softmax_backward",
@@ -1377,6 +1428,7 @@ __all__ = [
     "_upsample_nearest_exact1d",
     "_weight_norm",
     "_wrapped_linear_prepack",
+    "_wrapped_quantized_linear_prepacked",
     "abs",
     "abs_",
     "absolute",
@@ -1561,6 +1613,7 @@ __all__ = [
     "cumsum",
     "cumsum_out",
     "cumulative_trapezoid",
+    "dequantize",
     "diag",
     "diag_embed",
     "diagflat",
@@ -1603,6 +1656,14 @@ __all__ = [
     "exponential_",
     "eye",
     "eye_m",
+    "fake_quantize_per_channel_affine",
+    "fake_quantize_per_channel_affine_cachemask",
+    "fake_quantize_per_channel_affine_cachemask_backward",
+    "fake_quantize_per_channel_affine_cachemask_out",
+    "fake_quantize_per_tensor_affine",
+    "fake_quantize_per_tensor_affine_cachemask",
+    "fake_quantize_per_tensor_affine_cachemask_backward",
+    "fake_quantize_per_tensor_affine_cachemask_out",
     "feature_alpha_dropout",
     "feature_alpha_dropout_",
     "feature_dropout",
@@ -1642,6 +1703,7 @@ __all__ = [
     "frexp",
     "full",
     "full_like",
+    "fused_moving_avg_obs_fake_quant",
     "gather",
     "gather_backward",
     "gcd",
@@ -2347,6 +2409,10 @@ __all__ = [
     "msort",
     "nonzero_static",
     "normal_functional",
+    "quantize_per_channel",
+    "quantize_per_channel_out",
+    "quantize_per_tensor",
+    "quantize_per_tensor_out",
     "quantized_gru",
     "quantized_lstm",
     "randint",
