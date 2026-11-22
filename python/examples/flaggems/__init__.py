@@ -186,6 +186,7 @@ from .absolute import absolute
 from .acos import acos
 from .act_quant import act_quant_triton
 from .add import add, add_
+from .addbmm import addbmm, addbmm_
 from .addcdiv import addcdiv, addcdiv_out
 from .addcmul import addcmul, addcmul_out
 from .addmm import addmm, addmm_dtype, addmm_dtype_out, addmm_out
@@ -235,6 +236,7 @@ from .batch_norm_elemt import batch_norm_elemt
 from .batch_norm_stats import batch_norm_stats
 from .batch_norm_update_stats import batch_norm_update_stats
 from .bernoulli_ import bernoulli_
+from .bilinear import bilinear
 from .binary_cross_entropy_backward import binary_cross_entropy_backward
 from .bincount import bincount
 from .bitwise_and import (
@@ -267,6 +269,7 @@ from .cat import cat, cat_out
 from .cdist import _cdist_backward, _cdist_forward, cdist
 from .ceil import ceil, ceil_, ceil_out
 from .celu import celu, celu_
+from .chain_matmul import chain_matmul, chain_matmul_out
 from .chalf import chalf
 from .channel_shuffle import channel_shuffle
 from .choose_qparams_optimized import choose_qparams_optimized
@@ -372,6 +375,7 @@ from .gcd import gcd, gcd_out
 from .ge import ge, ge_scalar
 from .gelu import gelu, gelu_, gelu_backward
 from .gemma_rms_norm import gemma_rms_norm
+from .ger import ger
 from .get_paged_mqa_logits_metadata import get_paged_mqa_logits_metadata
 from .get_scheduler_metadata import get_scheduler_metadata
 from .glu import glu, glu_backward
@@ -398,6 +402,7 @@ from .hash_tensor import hash_tensor
 from .histc import histc
 from .histogram import histogram, histogram_bin_ct, histogram_bins_tensor
 from .histogramdd import histogramdd
+from .hspmm import hspmm
 from .hstack import hstack
 from .hypot import hypot, hypot_out
 from .i0 import i0, i0_out
@@ -413,6 +418,7 @@ from .index_select import index_select
 from .infinitely_differentiable_gelu_backward import (
     infinitely_differentiable_gelu_backward,
 )
+from .inner import inner
 from .int_repr import int_repr
 from .is_same_size import is_same_size
 from .isclose import allclose, isclose
@@ -432,7 +438,10 @@ from .less_equal import less_equal, less_equal_scalar
 from .less_equal_ import less_equal_, less_equal_scalar_
 from .lift_fresh import lift_fresh
 from .lift_fresh_copy import lift_fresh_copy, lift_fresh_copy_out
+from .linalg_multi_dot import linalg_multi_dot, linalg_multi_dot_out
 from .linalg_norm import linalg_norm
+from .linalg_vecdot import linalg_vecdot, linalg_vecdot_out
+from .linear import linear
 from .linspace import linspace
 from .log import log
 from .log1p_ import log1p_
@@ -1051,12 +1060,14 @@ from .crow_indices_copy import crow_indices_copy
 from .indices_copy import indices_copy
 from .nested_to_padded_tensor import nested_to_padded_tensor
 from .row_indices_copy import row_indices_copy
+from .smm import smm
 from .sparse_compressed_tensor import sparse_compressed_tensor
 from .sparse_coo_tensor import sparse_coo_tensor
 from .sparse_csc_tensor import sparse_csc_tensor
 from .sparse_csr_tensor import sparse_csr_tensor
 from .sparse_mask import sparse_mask
 from .sparse_resize_ import sparse_resize_
+from .sparse_sampled_addmm import sparse_sampled_addmm, sparse_sampled_addmm_out
 from .spdiags import spdiags
 from .split_copy import split_copy
 from .split_with_sizes_copy import split_with_sizes_copy
@@ -1173,7 +1184,10 @@ from .ldexp import ldexp, ldexp_out
 from .ldexp_ import ldexp_
 from .not_equal import not_equal, not_equal_scalar
 from .or_tensor import or_tensor
+from .sspaddmm import sspaddmm, sspaddmm_out
+from .tensordot import tensordot, tensordot_out
 from .transpose_copy import transpose_copy
+from .trilinear import _trilinear, _trilinear_out
 from .triplet_margin_loss import triplet_margin_loss
 from .unbind_copy import unbind_copy
 from .view_as_complex_copy import view_as_complex_copy
@@ -1345,6 +1359,8 @@ __all__ = [
     "_sparse_sum_backward_out",
     "_stack",
     "_transform_bias_rescale_qkv",
+    "_trilinear",
+    "_trilinear_out",
     "_unique2",
     "_unsafe_masked_index",
     "_unsafe_masked_index_put_accumulate",
@@ -1360,6 +1376,8 @@ __all__ = [
     "act_quant_triton",
     "add",
     "add_",
+    "addbmm",
+    "addbmm_",
     "addcdiv",
     "addcdiv_out",
     "addcmul",
@@ -1426,6 +1444,7 @@ __all__ = [
     "batch_norm_stats",
     "batch_norm_update_stats",
     "bernoulli_",
+    "bilinear",
     "binary_cross_entropy_backward",
     "bincount",
     "bitwise_and_scalar",
@@ -1482,6 +1501,8 @@ __all__ = [
     "ceil_out",
     "celu",
     "celu_",
+    "chain_matmul",
+    "chain_matmul_out",
     "chalf",
     "channel_shuffle",
     "choose_qparams_optimized",
@@ -1623,6 +1644,7 @@ __all__ = [
     "gelu_",
     "gelu_backward",
     "gemma_rms_norm",
+    "ger",
     "get_paged_mqa_logits_metadata",
     "get_scheduler_metadata",
     "glu",
@@ -1653,6 +1675,7 @@ __all__ = [
     "histogram_bin_ct",
     "histogram_bins_tensor",
     "histogramdd",
+    "hspmm",
     "hstack",
     "hypot",
     "hypot_out",
@@ -1666,6 +1689,7 @@ __all__ = [
     "index_put_",
     "index_select",
     "infinitely_differentiable_gelu_backward",
+    "inner",
     "int_repr",
     "is_same_size",
     "isclose",
@@ -1700,7 +1724,12 @@ __all__ = [
     "lift_fresh",
     "lift_fresh_copy",
     "lift_fresh_copy_out",
+    "linalg_multi_dot",
+    "linalg_multi_dot_out",
     "linalg_norm",
+    "linalg_vecdot",
+    "linalg_vecdot_out",
+    "linear",
     "linspace",
     "log",
     "log1p_",
@@ -2384,6 +2413,7 @@ __all__ = [
     "sparse_bsc_tensor_unsafe",
     "sparse_bsr_tensor_unsafe",
     "sparse_csc_tensor_unsafe",
+    "tensordot_out",
     "to_sparse_semi_structured",
     "acosh",
     "acosh_",
@@ -2451,7 +2481,13 @@ __all__ = [
     "row_stack",
     "sign",
     "sinc",
+    "smm",
+    "sparse_sampled_addmm",
+    "sparse_sampled_addmm_out",
+    "sspaddmm",
+    "sspaddmm_out",
     "std_mean",
+    "tensordot",
     "transpose_copy",
     "unbind_copy",
     "unfold_copy",
