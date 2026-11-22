@@ -22,8 +22,10 @@ from ._compute_linear_combination import (
 )
 from ._conj import _conj
 from ._conj_copy import _conj_copy, _conj_copy_out
+from ._cslt_sparse_mm import _cslt_sparse_mm
 from ._ctc_loss import _ctc_loss
 from ._ctc_loss_backward import _ctc_loss_backward
+from ._cummin_helper import _cummin_helper
 from ._dyn_quant_matmul_4bit import _dyn_quant_matmul_4bit
 from ._fake_quantize_learnable_per_channel_affine import (
     _fake_quantize_learnable_per_channel_affine,
@@ -188,12 +190,24 @@ from ._reshape_from_tensor import _reshape_from_tensor
 from ._resize_output import _resize_output, _resize_output_
 from ._rowwise_prune import _rowwise_prune
 from ._safe_softmax import _safe_softmax
+from ._scaled_grouped_mm_v2 import _scaled_grouped_mm_v2
+from ._scaled_mm_v2 import _scaled_mm_v2
+from ._sparse_mm import _sparse_mm
+from ._sparse_mm_reduce_impl import _sparse_mm_reduce_impl
+from ._sparse_semi_structured_addmm import _sparse_semi_structured_addmm
+from ._sparse_semi_structured_mm import _sparse_semi_structured_mm
+from ._sparse_sparse_matmul import _sparse_sparse_matmul, _sparse_sparse_matmul_out
 from ._sparse_sum_backward import _sparse_sum_backward, _sparse_sum_backward_out
 from ._stack import _stack
+from ._standard_gamma import standard_gamma
+from ._standard_gamma_grad import standard_gamma_grad
 from ._transform_bias_rescale_qkv import _transform_bias_rescale_qkv
 from ._unsafe_masked_index import _unsafe_masked_index
 from ._unsafe_masked_index_put_accumulate import _unsafe_masked_index_put_accumulate
 from ._upsample_nearest_exact1d import _upsample_nearest_exact1d
+from ._weight_int4pack_mm_with_scales_and_zeros import (
+    _weight_int4pack_mm_with_scales_and_zeros,
+)
 from ._weight_norm import _weight_norm
 from ._weight_norm_differentiable_backward import weight_norm_differentiable_backward
 from ._wrapped_linear_prepack import _wrapped_linear_prepack
@@ -275,6 +289,8 @@ from .bitwise_or import (
 from .bitwise_right_shift import bitwise_right_shift
 from .block_diag import block_diag
 from .bmm import bmm, bmm_out
+from .bmm_w8a8 import bmm_w8a8
+from .bmm_w8a8_fp8 import bmm_w8a8_fp8
 from .cartesian_prod import run as cartesian_prod
 from .cast_Byte import cast_Byte
 from .cast_Char import cast_Char
@@ -458,6 +474,7 @@ from .infinitely_differentiable_gelu_backward import (
     infinitely_differentiable_gelu_backward,
 )
 from .inner import inner
+from .int_mm import int_mm, int_mm_out
 from .int_repr import int_repr
 from .is_same_size import is_same_size
 from .isclose import allclose, isclose
@@ -532,6 +549,7 @@ from .mean import mean, mean_dim
 from .min import min, min_dim
 from .minimum import minimum
 from .mish_backward import mish_backward
+from .mixed_dtypes_linear import mixed_dtypes_linear
 from .mm import mm, mm_out
 from .mode import mode
 from .mse_loss import mse_loss
@@ -1110,6 +1128,8 @@ from .crow_indices_copy import crow_indices_copy
 from .indices_copy import indices_copy
 from .nested_to_padded_tensor import nested_to_padded_tensor
 from .row_indices_copy import row_indices_copy
+from .scaled_grouped_mm import scaled_grouped_mm
+from .scaled_mm import scaled_mm, scaled_mm_out
 from .smm import smm
 from .sparse_compressed_tensor import sparse_compressed_tensor
 from .sparse_coo_tensor import sparse_coo_tensor
@@ -1243,6 +1263,8 @@ from .unbind_copy import unbind_copy
 from .view_as_complex_copy import view_as_complex_copy
 from .view_as_real_copy import view_as_real_copy
 from .view_copy import view_copy
+from .weight_int4pack_mm import weight_int4pack_mm
+from .weight_int8pack_mm import weight_int8pack_mm
 from .xlogy import (
     xlogy,
     xlogy_out,
@@ -1280,8 +1302,10 @@ __all__ = [
     "_conj_copy",
     "_conj_copy_out",
     "_conv_depthwise2d",
+    "_cslt_sparse_mm",
     "_ctc_loss",
     "_ctc_loss_backward",
+    "_cummin_helper",
     "_dim_arange",
     "_dyn_quant_matmul_4bit",
     "_fake_quantize_learnable_per_channel_affine",
@@ -1412,8 +1436,16 @@ __all__ = [
     "_resize_output_",
     "_rowwise_prune",
     "_safe_softmax",
+    "_scaled_grouped_mm_v2",
+    "_scaled_mm_v2",
     "_segment_reduce_backward",
     "_segment_reduce_backward_out",
+    "_sparse_mm",
+    "_sparse_mm_reduce_impl",
+    "_sparse_semi_structured_addmm",
+    "_sparse_semi_structured_mm",
+    "_sparse_sparse_matmul",
+    "_sparse_sparse_matmul_out",
     "_sparse_sum_backward",
     "_sparse_sum_backward_out",
     "_stack",
@@ -1426,6 +1458,7 @@ __all__ = [
     "_upsample_bicubic2d_aa",
     "_upsample_bicubic2d_aa_backward",
     "_upsample_nearest_exact1d",
+    "_weight_int4pack_mm_with_scales_and_zeros",
     "_weight_norm",
     "_wrapped_linear_prepack",
     "_wrapped_quantized_linear_prepacked",
@@ -1524,6 +1557,8 @@ __all__ = [
     "block_diag",
     "bmm",
     "bmm_out",
+    "bmm_w8a8",
+    "bmm_w8a8_fp8",
     "c_acos",
     "c_asin",
     "c_atan",
@@ -1765,6 +1800,8 @@ __all__ = [
     "index_select",
     "infinitely_differentiable_gelu_backward",
     "inner",
+    "int_mm",
+    "int_mm_out",
     "int_repr",
     "is_same_size",
     "isclose",
@@ -1858,6 +1895,7 @@ __all__ = [
     "min_dim",
     "minimum",
     "mish_backward",
+    "mixed_dtypes_linear",
     "mm",
     "mm_out",
     "mode",
@@ -2456,6 +2494,7 @@ __all__ = [
     "indices_copy",
     "nested_to_padded_tensor",
     "row_indices_copy",
+    "scaled_mm_out",
     "sparse_compressed_tensor",
     "sparse_coo_tensor",
     "sparse_csc_tensor",
@@ -2495,6 +2534,8 @@ __all__ = [
     "resize_",
     "resize_as",
     "resize_as_",
+    "scaled_grouped_mm",
+    "scaled_mm",
     "sparse_broadcast_to",
     "sparse_bsc_tensor_unsafe",
     "sparse_bsr_tensor_unsafe",
@@ -2572,6 +2613,8 @@ __all__ = [
     "sparse_sampled_addmm_out",
     "sspaddmm",
     "sspaddmm_out",
+    "standard_gamma",
+    "standard_gamma_grad",
     "std_mean",
     "tensordot",
     "transpose_copy",
@@ -2580,4 +2623,6 @@ __all__ = [
     "view_as_complex_copy",
     "view_as_real_copy",
     "view_copy",
+    "weight_int4pack_mm",
+    "weight_int8pack_mm",
 ]
