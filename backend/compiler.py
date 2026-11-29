@@ -98,7 +98,7 @@ def _get_sanitizer_type():
     return sanitizer_type
 
 
-def _ttir_to_ttsharedir(mod):
+def _ttir_to_ttsharedir(mod, options=None):
     # Get Triton-MLIR as string
     ttir_code = str(mod)
     with tempfile.TemporaryDirectory() as tmpdir:
@@ -109,6 +109,13 @@ def _ttir_to_ttsharedir(mod):
         triton_shared_opt_path = _get_triton_shared_opt_path()
 
         linalg_experimental_opts = "structured-ldst-mode=tensor-first-vector-cpu"
+        target = getattr(options, "target_triple", None) or platform.machine()
+        if (
+            getattr(options, "allow_fp_reassoc", False)
+            and target.split("-", 1)[0] in {"x86_64", "AMD64", "riscv64"}
+            and not _use_ime_pipeline()
+        ):
+            linalg_experimental_opts += " reassociate-contiguous-row-sums=true"
 
         subprocess_args = [
             triton_shared_opt_path,
@@ -1232,7 +1239,7 @@ class CPUBackend(BaseBackend):
             raise ValueError(AOT_ONLY)
         stages["ttir"] = lambda src, metadata: self.make_ttir(src, metadata, options)
         stages["ttsharedir"] = lambda src, metadata: _optimize_ttsharedir(
-            _ttir_to_ttsharedir(src)
+            _ttir_to_ttsharedir(src, options)
         )
         stages["llir"] = lambda src, metadata: _optimize_llir(
             _ttsharedir_to_llir(src, options), options
