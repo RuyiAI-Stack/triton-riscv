@@ -203,7 +203,6 @@ def _launch_as_strided_copy(view: torch.Tensor, out: torch.Tensor):
     else:
         # Ranks above 3 (upstream uses its pointwise_dynamic machinery here)
         # go through the native copy.
-        out = torch.empty(tuple(view.shape), dtype=view.dtype, device=view.device)
         if out.numel() != 0:
             _native_copy_(out, view)
     return out

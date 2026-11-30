@@ -109,10 +109,12 @@ def _fw_primal_copy_out(
         grid = (triton.cdiv(numel, _BLOCK),)
         _copy_flat_kernel[grid](self, out, numel, BLOCK=_BLOCK)
         return out
-    if self.is_contiguous():
-        src = self
-    else:
-        src = self.contiguous()
+    # reshape(-1) on a non-contiguous out allocates a temporary; stage and
+    # copy back instead, like upstream.
+    src = self if self.is_contiguous() else self.contiguous()
+    dst = out if out.is_contiguous() else out.contiguous()
     grid = (triton.cdiv(numel, _BLOCK),)
-    _copy_flat_kernel[grid](src, out.reshape(-1), numel, BLOCK=_BLOCK)
+    _copy_flat_kernel[grid](src, dst, numel, BLOCK=_BLOCK)
+    if dst.data_ptr() != out.data_ptr():
+        out.copy_(dst)
     return out

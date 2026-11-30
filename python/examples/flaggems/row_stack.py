@@ -253,7 +253,9 @@ def _check_out(out, output_shape, dtype, memory_format, tensors):
         if tuple(out.stride()) != tuple(strides):
             out.as_strided_(tuple(out.shape), tuple(strides))
 
-    if torch._debug_has_internal_overlap(out) == 2:
+    # 1 = definite overlap; 2 ("too hard to determine") takes the staging
+    # path below, like upstream.
+    if torch._debug_has_internal_overlap(out) == 1:
         raise RuntimeError(
             "unsupported operation: more than one element of the written-to "
             "tensor refers to a single memory location. Please clone() the "

@@ -61,24 +61,32 @@ def reflection_pad3d_backward_kernel(
     iw = rem % W_in
 
     # Per-axis candidate output coordinates, ascending: reflection, center,
-    # far reflection; the validity masks follow aten's CPU kernel conditions.
+    # far reflection; the validity masks follow aten's CPU kernel conditions,
+    # plus output bounds: negative padding crops grad_output, so a candidate
+    # may fall outside it and must contribute nothing.
     od_top = pad_d0 - id_
-    dtop_valid = (id_ > 0) & (id_ <= pad_d0)
+    dtop_valid = (id_ > 0) & (id_ <= pad_d0) & (od_top >= 0) & (od_top < D_out)
     od_ctr = pad_d0 + id_
+    dctr_valid = (od_ctr >= 0) & (od_ctr < D_out)
     od_bot = 2 * D_in - 2 - id_ + pad_d0
     dbot_valid = (id_ >= D_in - 1 - pad_d1) & (id_ < D_in - 1)
+    dbot_valid = dbot_valid & (od_bot >= 0) & (od_bot < D_out)
 
     oh_top = pad_h0 - ih
-    htop_valid = (ih > 0) & (ih <= pad_h0)
+    htop_valid = (ih > 0) & (ih <= pad_h0) & (oh_top >= 0) & (oh_top < H_out)
     oh_ctr = pad_h0 + ih
+    hctr_valid = (oh_ctr >= 0) & (oh_ctr < H_out)
     oh_bot = 2 * H_in - 2 - ih + pad_h0
     hbot_valid = (ih >= H_in - 1 - pad_h1) & (ih < H_in - 1)
+    hbot_valid = hbot_valid & (oh_bot >= 0) & (oh_bot < H_out)
 
     ow_top = pad_w0 - iw
-    wtop_valid = (iw > 0) & (iw <= pad_w0)
+    wtop_valid = (iw > 0) & (iw <= pad_w0) & (ow_top >= 0) & (ow_top < W_out)
     ow_ctr = pad_w0 + iw
+    wctr_valid = (ow_ctr >= 0) & (ow_ctr < W_out)
     ow_bot = 2 * W_in - 2 - iw + pad_w0
     wbot_valid = (iw >= W_in - 1 - pad_w1) & (iw < W_in - 1)
+    wbot_valid = wbot_valid & (ow_bot >= 0) & (ow_bot < W_out)
 
     grad_base = pid_n * stride_grad_n + pid_c * stride_grad_c
     acc = tl.zeros((BLOCK_DHW,), dtype=grad_ptr.dtype.element_ty)
@@ -89,7 +97,7 @@ def reflection_pad3d_backward_kernel(
             vd = dtop_valid
         elif ds == 1:
             od = od_ctr
-            vd = mask
+            vd = dctr_valid
         else:
             od = od_bot
             vd = dbot_valid
@@ -99,7 +107,7 @@ def reflection_pad3d_backward_kernel(
                 vh = htop_valid
             elif hs == 1:
                 oh = oh_ctr
-                vh = mask
+                vh = hctr_valid
             else:
                 oh = oh_bot
                 vh = hbot_valid
@@ -109,7 +117,7 @@ def reflection_pad3d_backward_kernel(
                     vw = wtop_valid
                 elif ws == 1:
                     ow = ow_ctr
-                    vw = mask
+                    vw = wctr_valid
                 else:
                     ow = ow_bot
                     vw = wbot_valid
@@ -184,7 +192,7 @@ def reflection_pad3d_backward(grad_output, self, padding):
         and pad_w0 == 0
         and pad_w1 == 0
     ):
-        return grad_output.clone()
+        return grad_output.clone().squeeze(0) if is_4d else grad_output.clone()
 
     grad_output = grad_output.contiguous()
 
