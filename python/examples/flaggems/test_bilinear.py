@@ -100,6 +100,22 @@ def test_bilinear_empty_batch():
     torch.testing.assert_close(out, ref, rtol=0, atol=0)
 
 
+def test_bilinear_k2_beyond_the_block_tile():
+    # K2 is the reduction extent, not a block size: K2 > BLOCK_K2 must still
+    # cover every tile instead of silently dropping the tail.
+    torch.manual_seed(5)
+    i1 = torch.randn(3, 5)
+    i2 = torch.randn(3, 64)
+    weight = torch.randn(4, 5, 64)
+    bias = torch.randn(4)
+    out = bilinear(i1, i2, weight, bias)
+    ref = _bilinear_ref(i1, i2, weight, bias)
+    torch.testing.assert_close(out, ref, rtol=1e-4, atol=1e-4)
+
+    exact = bilinear(torch.ones(1, 1), torch.ones(1, 64), torch.ones(1, 1, 64))
+    assert exact.item() == 64.0
+
+
 def test_bilinear_non_contiguous_input():
     torch.manual_seed(5)
     base = torch.randn(3, 5, dtype=torch.float32)

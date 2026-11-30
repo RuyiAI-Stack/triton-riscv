@@ -112,6 +112,20 @@ def test_bmm_w8a8_fp8_e5m2_operands():
     torch.testing.assert_close(out.float(), ref.float(), rtol=1e-2, atol=1e-2)
 
 
+def test_bmm_w8a8_fp8_mixed_operand_dtypes():
+    # A and B may use different fp8 formats; when one needs staging both must
+    # be staged, otherwise tl.dot receives an fp8/fp16 pair it cannot lower.
+    torch.manual_seed(8)
+    batch, M, K, N = 1, 128, 128, 128
+    A = _fp8((batch, M, K), dtype=torch.float8_e4m3fn)
+    B = _fp8((batch, K, N), dtype=torch.float8_e5m2)
+    A_scale = torch.rand(batch, 1, 1) + 0.5
+    B_scale = torch.rand(batch, 1, 1) + 0.5
+    out = bmm_w8a8_fp8(A, B, A_scale, B_scale)
+    ref = _ref(A, B, A_scale, B_scale).to(torch.bfloat16)
+    torch.testing.assert_close(out.float(), ref.float(), rtol=1e-2, atol=1e-2)
+
+
 def test_bmm_w8a8_fp8_out_dtype_and_buffer():
     torch.manual_seed(5)
     batch, M, K, N = 1, 128, 128, 128

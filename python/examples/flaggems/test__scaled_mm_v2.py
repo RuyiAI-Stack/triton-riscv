@@ -88,6 +88,38 @@ def test_scaled_mm_v2_default_out_dtype_is_input_dtype():
     assert out.shape == (16, 24)
 
 
+@pytest.mark.parametrize(
+    "variant",
+    [torch.float8_e5m2, torch.float8_e4m3fnuz, torch.float8_e5m2fnuz],
+)
+def test_scaled_mm_v2_stages_non_native_fp8_dtypes(variant):
+    # backend/compiler.py only declares fp8e4nv; the other fp8 variants must
+    # be staged before they reach Triton instead of failing in the frontend.
+    # The parameter is deliberately not called ``dtype``: the shared conftest
+    # skips every ``*dtype*`` parameter that carries a float8 value.
+    torch.manual_seed(9)
+    M, N, K = 32, 48, 64
+    mat_a = (torch.randn((M, K)) * 0.25).to(variant)
+    mat_b = (torch.randn((N, K)) * 0.25).to(variant).t()
+    scale_a = torch.linspace(0.75, 1.25, M).reshape(M, 1)
+    scale_b = torch.linspace(1.25, 0.75, N).reshape(1, N)
+    out = _scaled_mm_v2(
+        mat_a,
+        mat_b,
+        [scale_a],
+        [ROW_WISE],
+        [0],
+        [scale_b],
+        [ROW_WISE],
+        [0],
+        None,
+        torch.float32,
+    )
+    ref = _aten_v2(mat_a, mat_b, scale_a, ROW_WISE, scale_b, ROW_WISE, torch.float32)
+    assert out.shape == (M, N) and out.dtype == torch.float32
+    torch.testing.assert_close(out, ref, rtol=1e-4, atol=1e-4)
+
+
 def test_scaled_mm_v2_rowwise_1d_scales():
     # _prepare_scale flattens 1-D RowWise scales to length M / N.
     torch.manual_seed(2)

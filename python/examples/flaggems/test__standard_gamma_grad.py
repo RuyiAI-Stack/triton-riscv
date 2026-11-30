@@ -84,6 +84,21 @@ def test_standard_gamma_grad_scalar_branch_values_match_aten():
         _close(standard_gamma_grad(alpha, x), torch._standard_gamma_grad(alpha, x))
 
 
+def test_standard_gamma_grad_non_contiguous_input_returns_contiguous():
+    # empty_like(self_grad) would keep the transposed strides while the kernel
+    # stores with flat offsets; the result must be a fresh contiguous tensor.
+    torch.manual_seed(8)
+    alpha = (torch.rand(4, 3) * 4.0 + 0.5).t()
+    x = (torch.rand(4, 3) * 4.0 + 0.5).t()
+    assert not alpha.is_contiguous() and not x.is_contiguous()
+
+    out = standard_gamma_grad(alpha, x)
+    ref = torch._standard_gamma_grad(alpha, x)
+    assert out.is_contiguous()
+    assert out.stride() == ref.stride()
+    _close(out, ref)
+
+
 def test_standard_gamma_grad_mismatched_dtype_raises():
     torch.manual_seed(6)
     alpha = torch.rand(8) + 0.5

@@ -60,6 +60,18 @@ def test_trilinear_sumdim_matches_reference():
     torch.testing.assert_close(out2, ref2, rtol=1e-5, atol=1e-5)
 
 
+def test_trilinear_sumdim_over_a_transposed_layout():
+    # The contracted axes are permuted to the end; the reduction kernel reads
+    # flat rows, so the permuted view must be made contiguous first.
+    i1 = torch.tensor([[1.0, 2.0, 3.0], [4.0, 5.0, 6.0]])
+    i2 = torch.ones(2, 3)
+    i3 = torch.ones(2, 3)
+    out = _trilinear(i1, i2, i3, [], [], [], [0])
+    ref = _ref_trilinear(i1, i2, i3, [], [], [], [0])
+    torch.testing.assert_close(out, ref, rtol=0, atol=0)
+    torch.testing.assert_close(out, torch.tensor([5.0, 7.0, 9.0]))
+
+
 def test_trilinear_classic_einsum_backward_shape():
     # einsum-backward flavor: every operand gets an inserted size-1 dim and
     # the contraction runs over that inserted dim. (The textbook aten shape

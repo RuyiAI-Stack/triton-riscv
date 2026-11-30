@@ -75,6 +75,17 @@ def test_lgamma_negative_branch():
     torch.testing.assert_close(tri, ref, rtol=1e-3, atol=1e-3)
 
 
+@pytest.mark.parametrize("dtype", [torch.float32, torch.float64])
+def test_lgamma_small_positive_inputs(dtype):
+    # Lanczos evaluates x - 1, which cancels to -1 for tiny x; the recurrence
+    # lgamma(x) = lgamma(x + 1) - log(x) must cover the small-x band.
+    x = torch.tensor([1e-8, 1e-38, 0.3], dtype=dtype)
+    out = lgamma(x)
+    ref = torch.lgamma(x)
+    rtol, atol = _tolerance(dtype)
+    torch.testing.assert_close(out, ref, rtol=rtol, atol=atol)
+
+
 def test_lgamma_inplace_non_contiguous():
     torch.manual_seed(0)
     base = torch.rand(8, 16) * 20.0
