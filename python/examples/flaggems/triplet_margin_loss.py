@@ -82,8 +82,10 @@ def triplet_margin_loss(
     a = anchor.expand(shape).contiguous()
     pos = positive.expand(shape).contiguous()
     neg = negative.expand(shape).contiguous()
-    rows = shape[0]
-    d = shape[1]
+    d = shape[-1]
+    rows = 1
+    for sd in shape[:-1]:
+        rows *= sd
     out = torch.empty(rows, dtype=a.dtype, device=a.device)
     if rows:
         _triplet_margin_loss_kernel[(triton.cdiv(rows, 128),)](
@@ -100,7 +102,7 @@ def triplet_margin_loss(
             BLOCK=128,
         )
     if reduction == 0:
-        return out
+        return out.reshape(shape[:-1])
     if reduction == 2:
         return out.sum()
     return out.sum() / rows if rows else out.sum()

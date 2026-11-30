@@ -69,4 +69,4 @@ def poisson_nll_loss(self, target, log_input=True, full=False, eps=1e-8, reducti
         return out
     if reduction == 2:
         return out.sum()
-    return out.sum() / n if n else out.sum()
+    return out.mean()

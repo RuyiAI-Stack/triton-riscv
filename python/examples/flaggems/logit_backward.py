@@ -18,9 +18,10 @@ def _logit_backward_kernel(
     x = tl.load(x_ptr + offsets, mask=mask, other=0.0)
     if HAS_EPS:
         inside = (x >= eps) & (x <= 1.0 - eps)
+        res = tl.where(inside, g / (x * (1.0 - x)), 0.0)
     else:
-        inside = (x > 0.0) & (x < 1.0)
-    res = tl.where(inside, g / (x * (1.0 - x)), 0.0)
+        # No clamp: x == 0 and x == 1 divide by zero and yield inf.
+        res = g / (x * (1.0 - x))
     tl.store(out_ptr + offsets, res, mask=mask)
 
 

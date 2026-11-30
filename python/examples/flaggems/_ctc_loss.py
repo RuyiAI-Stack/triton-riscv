@@ -32,19 +32,21 @@ def _ctc_init_kernel(
     n = lane // states
     s = lane - n * states
     valid = lmask
+    tl_n = tl.load(tl_ptr + n, mask=valid, other=0).to(tl.int64)
+    has_target = valid & (tl_n > 0)
 
     blank_lp = tl.load(lp_ptr + n * c + blank, mask=valid, other=float("-inf")).to(
         tl.float64
     )
-    first = tl.load(tg_ptr + n * seq, mask=valid, other=0).to(tl.int64)
-    first_lp = tl.load(lp_ptr + n * c + first, mask=valid, other=float("-inf")).to(
+    first = tl.load(tg_ptr + n * seq, mask=has_target, other=0).to(tl.int64)
+    first_lp = tl.load(lp_ptr + n * c + first, mask=has_target, other=float("-inf")).to(
         tl.float64
     )
 
     # The lattice spans the full padded extent: target_lengths only select
     # the final states (mirroring aten's log_alpha pattern).
     res = tl.where(s == 0, blank_lp, float("-inf"))
-    res = tl.where(s == 1, first_lp, res)
+    res = tl.where((s == 1) & has_target, first_lp, res)
     tl.store(alpha_ptr + n * states + s, res, mask=lmask)
 
 
@@ -70,19 +72,28 @@ def _ctc_loss_kernel(
     s = lane - n * states
     valid = lmask
 
-    # label(s): even -> blank; odd -> targets[n, (s-1)//2].
+    # label(s): even -> blank; odd -> targets[n, (s-1)//2]. Lanes past the
+    # sample's target length read the blank probability instead of padding.
+    tl_n = tl.load(tl_ptr + n, mask=valid, other=0).to(tl.int64)
     odd = (s % 2) == 1
     lab_idx = (s - 1) // 2
     lab = tl.where(
         odd,
-        tl.load(tg_ptr + n * seq + lab_idx, mask=valid & odd, other=0).to(tl.int64),
+        tl.load(
+            tg_ptr + n * seq + lab_idx,
+            mask=valid & odd & (lab_idx < tl_n),
+            other=blank,
+        ).to(tl.int64),
         blank,
     )
+    lab2_idx = (s - 3) // 2
     lab2 = tl.where(
         (s % 2) == 1,
-        tl.load(tg_ptr + n * seq + (s - 3) // 2, mask=valid & (s >= 3), other=-1).to(
-            tl.int64
-        ),
+        tl.load(
+            tg_ptr + n * seq + lab2_idx,
+            mask=valid & (s >= 3) & (lab2_idx < tl_n),
+            other=-1,
+        ).to(tl.int64),
         blank,
     )
     # The skip transition s-2 -> s only exists when the two labels differ.
@@ -171,13 +182,24 @@ def _ctc_loss(
         )
     # Final-state extraction on the host: loss_n = -logsumexp over the
     # sample's two final states (2*tl_n and 2*tl_n - 1) at t = il_n - 1.
+    # An input_length of 0 has no such frame: the loss is 0 when the target
+    # is empty and +inf otherwise.
     rows = torch.arange(n, device=lp.device)
-    plane = alpha[il - 1, rows, :]
+    plane = alpha[torch.clamp(il, min=1) - 1, rows, :]
     a_final = plane[rows, 2 * tl_]
     a_prev = plane[rows, torch.clamp(2 * tl_ - 1, min=0)].where(
         tl_ >= 1, torch.full_like(tl_, 0, dtype=alpha.dtype).fill_(float("-inf"))
     )
     nll = -torch.logsumexp(torch.stack([a_final, a_prev], dim=1), dim=1)
+    nll = torch.where(
+        il == 0,
+        torch.where(
+            tl_ > 0,
+            torch.full_like(nll, float("inf")),
+            torch.zeros_like(nll),
+        ),
+        nll,
+    )
     if zero_infinity:
         nll = torch.where(torch.isinf(nll), torch.zeros_like(nll), nll)
     # aten exposes log_alpha as (N, T, states).

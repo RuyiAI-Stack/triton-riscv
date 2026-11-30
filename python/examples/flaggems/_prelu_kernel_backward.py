@@ -21,18 +21,17 @@ def _prelu_backward_kernel(
     x = tl.load(x_ptr + offsets, mask=mask, other=0.0)
     channel = (offsets // spatial) % channels
     w = tl.load(w_ptr + channel, mask=mask, other=0.0)
-    positive = x >= 0
-    tl.store(gi_ptr + offsets, tl.where(positive, g, g * w), mask=mask)
-    # Per-element contribution to the weight gradient; the channel reduction
-    # is summed on the host so the kernel stays a plain elementwise pass.
-    tl.store(contrib_ptr + offsets, tl.where(positive, 0.0, g * x), mask=mask)
+    tl.store(gi_ptr + offsets, tl.where(x > 0, g, g * w), mask=mask)
+    tl.store(contrib_ptr + offsets, tl.where(x < 0, g * x, 0.0), mask=mask)
 
 
 def _prelu_kernel_backward(*args, **kwargs):
-    """grad_input and grad_weight for PReLU (aten::prelu_backward shape).
+    """grad_input and per-element weight contributions for PReLU
+    (aten::_prelu_kernel_backward shape).
 
-    grad_input = x >= 0 ? grad_output : grad_output * weight
-    grad_weight[c] = sum over batch/spatial of grad_output * x where x < 0.
+    grad_input = x > 0 ? grad_output : grad_output * weight
+    contrib = x < 0 ? grad_output * x : 0 (same shape as the input; the
+    channel reduction belongs to the higher-level PReLU backward).
     """
     if len(args) >= 3:
         grad_output, x, weight = args[0], args[1], args[2]
@@ -48,8 +47,10 @@ def _prelu_kernel_backward(*args, **kwargs):
     g_c = grad_output.to(x.dtype).expand(x.shape).contiguous()
     w = weight.to(x.dtype).reshape(-1).contiguous()
     if x.dim() <= 1:
-        channels = 1
-        spatial = x.numel()
+        # 1-D input: a (1,) weight is shared, a per-element weight indexes
+        # the only dimension.
+        channels = w.numel() if w.numel() > 1 else 1
+        spatial = 1
     else:
         channels = x.size(1)
         spatial = x.numel() // (x.size(0) * channels) if x.numel() and channels else 0
@@ -67,9 +68,4 @@ def _prelu_kernel_backward(*args, **kwargs):
         _prelu_backward_kernel[(triton.cdiv(n, 1024),)](
             g_c, x_c, w, grad_input, contrib, n, spatial, channels, BLOCK=1024
         )
-    if x.dim() > 1:
-        reduce_dims = [0] + list(range(2, x.dim()))
-        grad_weight = contrib.sum(dim=reduce_dims)
-    else:
-        grad_weight = contrib.reshape(1)
-    return grad_input, grad_weight.reshape(weight.shape)
+    return grad_input, contrib

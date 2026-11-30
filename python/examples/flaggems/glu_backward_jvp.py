@@ -99,22 +99,26 @@ def glu_backward_jvp(grad_x, grad_glu, x, dgrad_glu, dx, dim, out=None):
             f"glu_backward_jvp: grad_glu extent {s} exceeds the grad_x extent "
             f"{grad_x.size(d)} along dim {dim}"
         )
-    if dgrad_glu.size(d) not in (1, s):
+    dg_ext = dgrad_glu.size(d) if d < dgrad_glu.dim() else 1
+    if dg_ext not in (1, s):
         raise RuntimeError(
             f"glu_backward_jvp: grad_glu extent {s} and dgrad_glu extent "
-            f"{dgrad_glu.size(d)} are not broadcastable along dim {dim}"
+            f"{dg_ext} are not broadcastable along dim {dim}"
         )
 
     x_l = x.movedim(d, -1)
     dx_l = dx.movedim(d, -1)
     gx_l = grad_x.movedim(d, -1)
-    dg_l = dgrad_glu.movedim(d, -1)
+    dg_l = dgrad_glu.movedim(d, -1) if d < dgrad_glu.dim() else dgrad_glu
     a = x_l.narrow(-1, 0, s)
     b = x_l.narrow(-1, s, s)
     da = dx_l.narrow(-1, 0, s)
     db = dx_l.narrow(-1, s, s)
     gxa = gx_l.narrow(-1, 0, s)
-    dg = dg_l.narrow(-1, 0, s)
+    # dgrad_glu may carry a size-1 extent along dim (or lack the dim when it
+    # has fewer axes); the expand below broadcasts it, so no narrow() is
+    # needed here.
+    dg = dg_l
 
     shape = torch.broadcast_shapes(
         a.shape, b.shape, da.shape, db.shape, gxa.shape, dg.shape
