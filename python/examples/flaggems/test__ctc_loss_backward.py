@@ -150,3 +150,34 @@ def test_ctc_loss_backward_mixed_infinite_and_finite():
     assert bool((tri[2:, 1] == 0).all())
     assert bool(torch.isfinite(tri[:, 0]).all())
     torch.testing.assert_close(tri, lp_leaf.grad, rtol=0.0, atol=1e-4, equal_nan=True)
+
+
+def test_ctc_loss_backward_zero_input_lengths():
+    # A sample with input_length 0 contributes no frame to its loss (0 for an
+    # empty target, inf otherwise), so every frame of that sample gets exactly
+    # zero gradient, with or without zero_infinity, matching autograd.
+    T, N, C = 5, 3, 6
+    torch.manual_seed(13)
+    lp = torch.randn(T, N, C).log_softmax(2)
+    tg = torch.tensor([[0], [1], [2]])
+    il = torch.tensor([0, 0, 3])
+    tl = torch.tensor([0, 1, 1])
+    g = torch.randn(N)
+
+    for zero_infinity in (False, True):
+        lp_leaf = lp.detach().clone().requires_grad_(True)
+        loss = torch.nn.functional.ctc_loss(
+            lp_leaf, tg, il, tl, reduction="none", zero_infinity=zero_infinity
+        )
+        loss.backward(g)
+        ref = lp_leaf.grad
+        assert bool((ref[:, :2] == 0).all())
+
+        nll, alpha = torch.ops.aten._ctc_loss(
+            lp, tg, il.tolist(), tl.tolist(), 0, zero_infinity
+        )
+        tri = _ctc_loss_backward(
+            g, lp, tg, il.tolist(), tl.tolist(), nll, alpha, 0, zero_infinity
+        )
+        assert bool(torch.isfinite(tri).all())
+        torch.testing.assert_close(tri, ref, rtol=0.0, atol=1e-4)
