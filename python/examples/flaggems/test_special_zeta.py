@@ -109,3 +109,16 @@ def test_special_zeta_triton_path(monkeypatch):
     out = mod.special_zeta(x, q)
     assert len(launches) >= 1, "special_zeta must launch the Triton kernel"
     torch.testing.assert_close(out, torch.special.zeta(x, q), rtol=1e-5, atol=1e-6)
+
+
+def test_special_zeta_boundary_precedence():
+    # x < 1 is NaN for every q (the non-positive-integer rule must not
+    # overwrite it); x == 1 stays inf; x > 1 keeps the q rules.
+    x = torch.tensor([0.5, 0.5, 0.5, 1.0, 1.0, 2.0, 2.5, 2.5])
+    q = torch.tensor([0.0, 1.0, -0.5, 0.0, -0.5, 0.0, -1.0, -0.5])
+    ref = torch.special.zeta(x, q)
+    tri = special_zeta(x, q)
+    torch.testing.assert_close(tri, ref, rtol=0, atol=0, equal_nan=True)
+    assert bool(torch.isnan(tri[:3]).all())
+    assert bool(torch.isinf(tri[3:7]).all())
+    assert bool(torch.isnan(tri[7]))
