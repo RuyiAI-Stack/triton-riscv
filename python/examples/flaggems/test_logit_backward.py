@@ -66,3 +66,14 @@ def test_logit_backward_triton_path(monkeypatch):
     torch.testing.assert_close(
         out, torch.ops.aten.logit_backward(g, x, 1e-6), rtol=0.0, atol=1e-6
     )
+
+
+def test_logit_backward_no_eps_endpoints_use_direct_division():
+    # eps=None has no clamp: x == 0 and x == 1 divide by zero and must yield
+    # +inf like aten, not zero.
+    g = torch.ones(4)
+    x = torch.tensor([0.0, 1.0, 1e-8, 1.0 - 1e-8])
+    ref = torch.ops.aten.logit_backward(g, x, None)
+    tri = logit_backward(g, x, None)
+    torch.testing.assert_close(tri, ref, rtol=0.0, atol=0.0)
+    assert bool(torch.isinf(tri[:2]).all())

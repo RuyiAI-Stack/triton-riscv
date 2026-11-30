@@ -151,3 +151,21 @@ def test_ctc_loss_repeated_labels_skip_rule():
     ref = torch.nn.functional.ctc_loss(lp, tg, il, tl, reduction="none")
     nll, _ = _ctc_loss(lp, tg, il.tolist(), tl.tolist(), 0, False)
     torch.testing.assert_close(nll, ref, rtol=0.0, atol=1e-4)
+
+
+def test_ctc_loss_zero_input_lengths():
+    # input_length == 0 must not fall back to the last timestep: the loss is
+    # 0 when the target is empty and +inf otherwise.
+    torch.manual_seed(11)
+    lp = torch.randn(5, 2, 6).log_softmax(2)
+    empty_tg = torch.empty(2, 0, dtype=torch.long)
+    nll, _ = _ctc_loss(lp, empty_tg, [0, 0], [0, 0], 0, False)
+    ref = torch.nn.functional.ctc_loss(
+        lp, empty_tg, torch.tensor([0, 0]), torch.tensor([0, 0]), reduction="none"
+    )
+    torch.testing.assert_close(nll, ref, rtol=0.0, atol=0.0)
+    assert bool((nll == 0).all())
+
+    tg = torch.tensor([[1], [2]])
+    nll_inf, _ = _ctc_loss(lp, tg, [0, 0], [1, 1], 0, False)
+    assert bool(torch.isinf(nll_inf).all())

@@ -69,3 +69,14 @@ def test_poisson_nll_loss_triton_path(monkeypatch):
         x, t, log_input=True, full=True, reduction="mean"
     )
     torch.testing.assert_close(out, ref, rtol=1e-6, atol=1e-5)
+
+
+def test_poisson_nll_loss_empty_mean_is_nan():
+    # The mean of an empty tensor is undefined; sum()/n must not fall back to 0.
+    x = torch.empty(0)
+    t = torch.empty(0)
+    out = poisson_nll_loss(x, t, True, False, 1e-8, 1)
+    ref = torch.nn.functional.poisson_nll_loss(
+        x, t, log_input=True, full=False, eps=1e-8, reduction="mean"
+    )
+    assert torch.isnan(out) and torch.isnan(ref)

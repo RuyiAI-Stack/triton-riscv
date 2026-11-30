@@ -144,3 +144,21 @@ def test_glu_backward_jvp_empty():
     dgrad_glu = torch.empty(0, 3)
     out = glu_backward_jvp(grad_x, grad_glu, x, dgrad_glu, dx, -1)
     assert out.shape == (0, 6)
+
+
+@pytest.mark.parametrize("dg_shape", [(2, 3), (2, 1), (1,)])
+def test_glu_backward_jvp_broadcasts_dgrad_glu(dg_shape):
+    # dgrad_glu may carry a size-1 extent along dim; expand() must handle it
+    # instead of a narrow() that overruns the axis.
+    torch.manual_seed(0)
+    x = torch.randn(2, 6)
+    dx = torch.randn(2, 6)
+    grad_x = torch.randn(2, 6)
+    grad_glu = torch.randn(2, 3)
+    dgrad_glu = torch.randn(dg_shape)
+
+    out = glu_backward_jvp(grad_x, grad_glu, x, dgrad_glu, dx, -1)
+    ref = _oracle(grad_x, grad_glu, x, dgrad_glu, dx, -1)
+    assert out.shape == ref.shape == (2, 6)
+    rtol, atol = _tolerance(torch.float32)
+    torch.testing.assert_close(out, ref, rtol=rtol, atol=atol)

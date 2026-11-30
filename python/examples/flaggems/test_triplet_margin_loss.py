@@ -73,3 +73,15 @@ def test_triplet_margin_loss_triton_path(monkeypatch):
     assert len(launches) >= 1, "triplet_margin_loss must launch the Triton kernel"
     ref = torch.nn.functional.triplet_margin_loss(a, pos, neg, swap=True)
     torch.testing.assert_close(out, ref, rtol=0.0, atol=1e-5)
+
+
+@pytest.mark.parametrize("shape", [(2, 3, 4), (3,)])
+def test_triplet_margin_loss_nd_input_shapes(shape):
+    # The feature axis is the last one; leading dims flatten into rows and
+    # the output restores them (1-D input yields a 0-dim loss).
+    torch.manual_seed(0)
+    a, pos, neg = (torch.randn(shape) for _ in range(3))
+    out = triplet_margin_loss(a, pos, neg, 1.0, 2, 1e-6, False, 0)
+    ref = torch.nn.functional.triplet_margin_loss(a, pos, neg, reduction="none")
+    assert out.shape == ref.shape
+    torch.testing.assert_close(out, ref, rtol=0.0, atol=1e-5)
