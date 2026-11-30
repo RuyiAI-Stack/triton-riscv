@@ -5,15 +5,30 @@ import triton.language.extra.libdevice as _ld
 
 _BLOCK = 1024
 
+_TL_DT = {
+    torch.float16: tl.float16,
+    torch.bfloat16: tl.bfloat16,
+    torch.float32: tl.float32,
+    torch.float64: tl.float64,
+    torch.int8: tl.int8,
+    torch.int16: tl.int16,
+    torch.int32: tl.int32,
+    torch.int64: tl.int64,
+    torch.uint8: tl.uint8,
+}
+
 
 @triton.jit
-def _max_kernel(x_ptr, out_ptr, n, BLOCK: tl.constexpr):
-    acc = tl.full((BLOCK,), float("-inf"), tl.float32)
+def _max_kernel(x_ptr, out_ptr, n, IN_DT: tl.constexpr, NEG_INF, BLOCK: tl.constexpr):
+    # The accumulator keeps the input dtype: a float32 one loses int64 and
+    # float64 precision. NEG_INF is the dtype's own minimum identity, so
+    # masked lanes never win.
+    acc = tl.full((BLOCK,), NEG_INF, IN_DT)
     for i in range(0, n, BLOCK):
         idx = i + tl.arange(0, BLOCK)
         m = idx < n
-        v = tl.load(x_ptr + idx, mask=m, other=float("-inf")).to(tl.float32)
-        acc = tl.maximum(acc, tl.where(m, v, float("-inf")))
+        v = tl.load(x_ptr + idx, mask=m, other=NEG_INF)
+        acc = tl.maximum(acc, v).to(IN_DT)
     tl.store(out_ptr, tl.max(acc, axis=0))
 
 
@@ -86,10 +101,18 @@ def _foreach_max(self):
         raise RuntimeError(
             "max(): Expected reduction dim to be specified for input.numel() == 0."
         )
-    out_dtype = (
-        torch.float32 if tensors and tensors[0].dtype.is_floating_point else torch.int64
-    )
-    return _run_list(tensors, _max_kernel, out_dtype)
+    results = []
+    for t in tensors:
+        in_dt = _TL_DT.get(t.dtype)
+        if in_dt is None:
+            raise NotImplementedError(f"_foreach_max does not support {t.dtype}")
+        neg_inf = (
+            float("-inf") if t.dtype.is_floating_point else torch.iinfo(t.dtype).min
+        )
+        results.extend(
+            _run_list([t], _max_kernel, t.dtype, IN_DT=in_dt, NEG_INF=neg_inf)
+        )
+    return results
 
 
 def _foreach_norm(self, ord=2, dtype=None):
