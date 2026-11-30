@@ -107,7 +107,9 @@ def _trilinear_reduce(prod, sumdim):
 
     out = torch.empty(out_shape, dtype=prod.dtype, device=prod.device)
     if outer > 0:
-        rows = t.reshape(outer, inner)
+        # reshape() may return a non-contiguous permuted view; the kernel
+        # reads rows with flat contiguous offsets.
+        rows = t.contiguous().reshape(outer, inner)
         block = max(min(triton.next_power_of_2(inner), 256), 2)
         _trilinear_sum_kernel[(outer,)](rows, out, inner, BLOCK_SIZE=block)
     return out

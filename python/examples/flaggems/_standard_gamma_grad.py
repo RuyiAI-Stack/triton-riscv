@@ -143,7 +143,9 @@ def _standard_gamma_grad_kernel(
 def _standard_gamma_grad_func(self_grad, output):
     # Preserve double precision for fp64 inputs; otherwise compute in fp32
     # (mirroring ATen, which computes in the input's floating dtype).
-    result = torch.empty_like(self_grad)
+    # The kernel stores with flat offsets, so the result must be physically
+    # contiguous even when self_grad itself is a non-contiguous view.
+    result = torch.empty_like(self_grad, memory_format=torch.contiguous_format)
     n = self_grad.numel()
     if n == 0:
         return result

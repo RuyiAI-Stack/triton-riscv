@@ -23,6 +23,11 @@ _MAT_B_TRANSPOSED_ERROR = "Expected mat2 to be transposed"
 _OUT_DTYPE_ERROR = "Unsupported out_dtype for _scaled_mm_v2"
 _CONTRACTION_DIM_ERROR = "contraction_dim is only supported for batched operands"
 
+# The CPU backend lowers only fp8e4nv pointers (supported_fp8_dtypes in
+# backends/triton_shared/compiler.py); every other fp8 variant must be staged
+# to fp16 before the operands reach Triton.
+_NATIVE_FP8_DTYPES = (torch.float8_e4m3fn,)
+
 
 def _heur_even_k(args):
     return args["K"] % args["BLOCK_K"] == 0
@@ -276,6 +281,14 @@ def _scaled_mm_v2(
     out = torch.empty((m_size, n_size), dtype=out_dtype, device=mat_a.device)
     if out.numel() == 0:
         return out
+
+    # Stage non-native fp8 variants to fp16 (value-exact for every fp8
+    # encoding, layout-preserving): the kernel then applies the decoding
+    # scales exactly as in the native path, and the strides below are read
+    # from the staged operands.
+    if mat_a.dtype not in _NATIVE_FP8_DTYPES:
+        mat_a = mat_a.to(torch.float16)
+        mat_b = mat_b.to(torch.float16)
 
     grid = (triton.cdiv(m_size, 64) * triton.cdiv(n_size, 64),)
     _scaled_mm_v2_kernel[grid](

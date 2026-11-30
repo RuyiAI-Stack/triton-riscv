@@ -52,7 +52,14 @@ def lgamma_func(
     y = tl.where(
         x < 0.0,
         tl.log(pi / tl.abs(tl.sin(pi * x))) - _lgamma_pos(1.0 - x),
-        _lgamma_pos(x),
+        tl.where(
+            # The Lanczos z = x - 1 shift cancels tiny x to exactly -1 in
+            # the input dtype, so 0 < x < 1 evaluates the recurrence
+            # lgamma(x) = lgamma(x + 1) - log(x) instead.
+            x < 1.0,
+            _lgamma_pos(x + 1.0) - tl.log(x),
+            _lgamma_pos(x),
+        ),
     )
     # exact anchors: aten's lgamma returns exact zeros at 1 and 2
     y = tl.where(x == 1.0, 0.0, y)

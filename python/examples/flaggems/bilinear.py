@@ -69,52 +69,55 @@ def bilinear_kernel(
     pid_n = tl.program_id(1)
 
     offs_k2 = tl.arange(0, BLOCK_K2)
-    mask_k2 = offs_k2 < K2
-    if IS_FP64:
-        tmp = tl.zeros([BLOCK_K2], dtype=tl.float64)
-    else:
-        tmp = tl.zeros([BLOCK_K2], dtype=tl.float32)
-
-    for i in range(0, K1):
-        if IS_FP64:
-            x1 = tl.load(input1_ptr + pid_m * stride_i1m + i * stride_i1k)
-            w = tl.load(
-                weight_ptr + pid_n * stride_wn + i * stride_wk1 + offs_k2 * stride_wk2,
-                mask=mask_k2,
-                other=0.0,
-            )
-        else:
-            x1 = tl.load(input1_ptr + pid_m * stride_i1m + i * stride_i1k).to(
-                tl.float32
-            )
-            w = tl.load(
-                weight_ptr + pid_n * stride_wn + i * stride_wk1 + offs_k2 * stride_wk2,
-                mask=mask_k2,
-                other=0.0,
-            ).to(tl.float32)
-        tmp += x1 * w
-
     if IS_FP64:
         result = tl.zeros((), dtype=tl.float64)
     else:
         result = tl.zeros((), dtype=tl.float32)
-    for j in tl.static_range(BLOCK_K2):
-        # Extract lane j exactly (sum of one value and zeros), then fold it
-        # in sequentially so stage 2 rounds like aten's dot over j.
-        lane = tl.sum(tl.where((offs_k2 == j) & mask_k2, tmp, 0.0), axis=0)
+
+    for k2 in range(0, tl.cdiv(K2, BLOCK_K2)):
+        offs = k2 * BLOCK_K2 + offs_k2
+        mask_k2 = offs < K2
         if IS_FP64:
-            x2 = tl.load(
-                input2_ptr + pid_m * stride_i2m + j * stride_i2k,
-                mask=j < K2,
-                other=0.0,
-            )
+            tmp = tl.zeros([BLOCK_K2], dtype=tl.float64)
         else:
-            x2 = tl.load(
-                input2_ptr + pid_m * stride_i2m + j * stride_i2k,
-                mask=j < K2,
-                other=0.0,
-            ).to(tl.float32)
-        result += lane * x2
+            tmp = tl.zeros([BLOCK_K2], dtype=tl.float32)
+
+        for i in range(0, K1):
+            if IS_FP64:
+                x1 = tl.load(input1_ptr + pid_m * stride_i1m + i * stride_i1k)
+                w = tl.load(
+                    weight_ptr + pid_n * stride_wn + i * stride_wk1 + offs * stride_wk2,
+                    mask=mask_k2,
+                    other=0.0,
+                )
+            else:
+                x1 = tl.load(input1_ptr + pid_m * stride_i1m + i * stride_i1k).to(
+                    tl.float32
+                )
+                w = tl.load(
+                    weight_ptr + pid_n * stride_wn + i * stride_wk1 + offs * stride_wk2,
+                    mask=mask_k2,
+                    other=0.0,
+                ).to(tl.float32)
+            tmp += x1 * w
+
+        for j in tl.static_range(BLOCK_K2):
+            # Extract lane j exactly (sum of one value and zeros), then fold it
+            # in sequentially so stage 2 rounds like aten's dot over j.
+            lane = tl.sum(tl.where((offs_k2 == j) & mask_k2, tmp, 0.0), axis=0)
+            if IS_FP64:
+                x2 = tl.load(
+                    input2_ptr + pid_m * stride_i2m + (k2 * BLOCK_K2 + j) * stride_i2k,
+                    mask=k2 * BLOCK_K2 + j < K2,
+                    other=0.0,
+                )
+            else:
+                x2 = tl.load(
+                    input2_ptr + pid_m * stride_i2m + (k2 * BLOCK_K2 + j) * stride_i2k,
+                    mask=k2 * BLOCK_K2 + j < K2,
+                    other=0.0,
+                ).to(tl.float32)
+            result += lane * x2
 
     if BIAS:
         if IS_FP64:

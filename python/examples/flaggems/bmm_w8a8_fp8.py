@@ -178,10 +178,11 @@ def bmm_w8a8_fp8(
     # The CPU backend only accepts e4m3 (fp8e4nv) pointers; e5m2 operands are
     # dequantized to fp16 on the host first, which is value-exact (every
     # finite e5m2 encoding is representable in fp16) and feeds the same
-    # fp16->fp32 dot the kernel performs for e4m3.
-    if A.dtype == torch.float8_e5m2:
+    # fp16->fp32 dot the kernel performs for e4m3. tl.dot requires matching
+    # operand dtypes, so when either operand is e5m2 both are staged (e4m3
+    # is exact in fp16 too); strides are read after the conversion.
+    if A.dtype == torch.float8_e5m2 or B.dtype == torch.float8_e5m2:
         A = A.to(torch.float16)
-    if B.dtype == torch.float8_e5m2:
         B = B.to(torch.float16)
 
     def grid_fn(meta):
