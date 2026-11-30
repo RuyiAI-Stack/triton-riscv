@@ -73,9 +73,10 @@ def std_mean_pass2_kernel(
         # enter the variance.
         acc += tl.where(mask, d * d, 0.0)
 
-    denom = N - correction
-    # torch yields NaN when correction >= N.
-    var = tl.where(denom <= 0, float("nan"), tl.sum(acc, axis=1)[:, None] / denom)
+    # torch and upstream clamp the dof denominator at zero: a positive
+    # sum of squared deviations then divides to inf and a zero sum to nan.
+    denom = tl.maximum(N - correction, 0)
+    var = tl.sum(acc, axis=1)[:, None] / denom
     tl.store(std_ptrs, tl.sqrt(var), mask=row_mask)
     tl.store(mean_ptrs, anchor + mean_shift, mask=row_mask)
 
