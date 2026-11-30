@@ -63,3 +63,15 @@ def test_fw_primal_copy_strided_triton_path(monkeypatch):
     out = _fw_primal_copy(x, 0)
     assert len(launches) >= 1
     torch.testing.assert_close(out, x.contiguous(), rtol=0, atol=0)
+
+
+def test_fw_primal_copy_out_strided_buffer_is_written():
+    # A non-contiguous out must be updated in place; reshape(-1) on it
+    # silently writes into a temporary copy.
+    src = torch.arange(6, dtype=torch.float64).reshape(2, 3)
+    out = torch.full((3, 2), -99.0, dtype=torch.float64).t()
+    assert not out.is_contiguous()
+    ret = _fw_primal_copy_out(src, 0, out=out)
+    assert ret is out
+    assert not bool((out == -99.0).any())
+    torch.testing.assert_close(out, src, rtol=0, atol=0)

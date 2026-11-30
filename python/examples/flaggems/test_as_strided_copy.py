@@ -94,3 +94,13 @@ def test_as_strided_copy_triton_path(monkeypatch):
     out = as_strided_copy(x, (2, 3), (6, 2), 1)
     assert len(launches) >= 1
     torch.testing.assert_close(out, x.as_strided((2, 3), (6, 2), 1), rtol=0, atol=0)
+
+
+def test_as_strided_copy_out_rank4_writes_caller_buffer():
+    # The rank > 3 fallback must write into the caller-provided out buffer,
+    # not allocate a fresh tensor and return it.
+    x = torch.arange(16, dtype=torch.float64).reshape(2, 2, 2, 2)
+    out = torch.full((2, 2, 2, 2), -1.0, dtype=torch.float64)
+    ret = as_strided_copy_out(x, (2, 2, 2, 2), (8, 4, 2, 1), 0, out=out)
+    assert ret is out
+    torch.testing.assert_close(out, x, rtol=0, atol=0)

@@ -110,3 +110,31 @@ def test_reflection_pad3d_backward_triton_path(monkeypatch):
     out, ref = _run(x, (1, 1, 1, 1, 1, 1))
     assert len(launches) >= 1
     torch.testing.assert_close(out, ref, rtol=0, atol=0)
+
+
+def test_reflection_pad3d_backward_4d_zero_padding_preserves_rank():
+    # The zero-padding early return must undo the temporary batch dimension.
+    torch.manual_seed(0)
+    x = torch.randn(2, 3, 4, 5, dtype=torch.float64)  # (C, D, H, W)
+    grad = torch.randn(2, 3, 4, 5, dtype=torch.float64)
+    out = reflection_pad3d_backward(grad, x, (0, 0, 0, 0, 0, 0))
+    ref = torch.ops.aten.reflection_pad3d_backward(grad, x, (0, 0, 0, 0, 0, 0))
+    assert out.shape == x.shape == ref.shape
+    torch.testing.assert_close(out, ref, rtol=0, atol=0)
+
+
+@pytest.mark.parametrize(
+    "padding",
+    [
+        (-1, 0, 0, 0, 0, 0),
+        (0, -1, 0, 0, 0, 0),
+        (0, 0, -1, 0, 0, 0),
+    ],
+)
+def test_reflection_pad3d_backward_negative_padding_matches_aten(padding):
+    # Negative padding crops the forward output; the cropped input positions
+    # must receive zero gradients, not read outside grad_output.
+    x = torch.randn(1, 1, 3, 3, 3, dtype=torch.float64)
+    out, ref = _run(x, padding)
+    assert out.shape == x.shape
+    torch.testing.assert_close(out, ref, rtol=0, atol=0)

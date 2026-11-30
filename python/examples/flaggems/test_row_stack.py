@@ -148,3 +148,24 @@ def test_row_stack_triton_path(monkeypatch):
     out = row_stack([a, b, c])
     assert len(launches) == 3  # one launch per input, any tensor count
     torch.testing.assert_close(out, torch.row_stack([a, b, c]), rtol=0, atol=0)
+
+
+def test_row_stack_out_allows_determinable_overlap():
+    # _debug_has_internal_overlap == 2 means "cannot prove overlap"; it must
+    # go through the staging path instead of being rejected.
+    a = torch.arange(6, dtype=torch.float64).reshape(2, 3)
+    b = torch.ones(1, 3, dtype=torch.float64)
+    out = torch.empty(3, 6, dtype=torch.float64)[:, ::2]
+    assert tuple(out.shape) == (3, 3)
+    assert torch._debug_has_internal_overlap(out) == 2
+    ret = row_stack_out([a, b], out=out)
+    assert ret is out
+    torch.testing.assert_close(out, torch.row_stack([a, b]), rtol=0, atol=0)
+
+
+def test_row_stack_out_rejects_definite_overlap():
+    a = torch.arange(3, dtype=torch.float64).reshape(1, 3)
+    out = torch.empty(1, 3, dtype=torch.float64).expand(2, 3)
+    assert torch._debug_has_internal_overlap(out) == 1
+    with pytest.raises(RuntimeError, match="more than one element"):
+        row_stack_out([a, a], out=out)
