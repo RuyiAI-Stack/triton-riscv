@@ -112,6 +112,16 @@ export PATH="/opt/python/${PY_TAG}/bin:$PATH"
 
 dnf install -y clang lld git libstdc++-devel zstd
 
+# The wheel version otherwise reflects only the pinned triton-lang/triton commit
+# (setup.py appends +git<short> of the checkout it builds), so a triton-riscv
+# revision that changes only this fork's backend would rebuild the same
+# version. Stamp the built checkout's own revision on the version instead.
+# A caller that already picked a suffix keeps it: nightlies pass .dev<date>.
+if [ -z "${TRITON_WHEEL_VERSION_SUFFIX:-}" ]; then
+    rev="$(git -c safe.directory='*' -C "${CONTAINER_PLUGIN_DIR}" rev-parse --short=7 HEAD 2>/dev/null || true)"
+    [ -z "${rev}" ] || export TRITON_WHEEL_VERSION_SUFFIX=".riscv${rev}"
+fi
+
 # clang needs a GCC installation to find crtbeginS.o, libgcc and libstdc++ when
 # it links, and on this image it does not detect the riscv64 layout by itself --
 # the whole link is handed to ld with bare -lstdc++ / -lgcc, which fails. Ask gcc
