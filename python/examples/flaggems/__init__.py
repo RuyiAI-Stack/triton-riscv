@@ -22,8 +22,26 @@ from ._compute_linear_combination import (
 )
 from ._conj import _conj
 from ._conj_copy import _conj_copy, _conj_copy_out
+from ._cslt_sparse_mm import _cslt_sparse_mm
 from ._ctc_loss import _ctc_loss
 from ._ctc_loss_backward import _ctc_loss_backward
+from ._cummin_helper import _cummin_helper
+from ._dyn_quant_matmul_4bit import _dyn_quant_matmul_4bit
+from ._fake_quantize_learnable_per_channel_affine import (
+    _fake_quantize_learnable_per_channel_affine,
+)
+from ._fake_quantize_learnable_per_channel_affine_backward import (
+    _fake_quantize_learnable_per_channel_affine_backward,
+)
+from ._fake_quantize_learnable_per_tensor_affine import (
+    _fake_quantize_learnable_per_tensor_affine,
+)
+from ._fake_quantize_learnable_per_tensor_affine_backward import (
+    _fake_quantize_learnable_per_tensor_affine_backward,
+)
+from ._fake_quantize_per_tensor_affine_cachemask_tensor_qparams import (
+    _fake_quantize_per_tensor_affine_cachemask_tensor_qparams,
+)
 from ._fill_mem_eff_dropout_mask_ import _fill_mem_eff_dropout_mask_
 from ._foreach_binary import (
     _foreach_copy,
@@ -172,20 +190,34 @@ from ._reshape_from_tensor import _reshape_from_tensor
 from ._resize_output import _resize_output, _resize_output_
 from ._rowwise_prune import _rowwise_prune
 from ._safe_softmax import _safe_softmax
+from ._scaled_grouped_mm_v2 import _scaled_grouped_mm_v2
+from ._scaled_mm_v2 import _scaled_mm_v2
+from ._sparse_mm import _sparse_mm
+from ._sparse_mm_reduce_impl import _sparse_mm_reduce_impl
+from ._sparse_semi_structured_addmm import _sparse_semi_structured_addmm
+from ._sparse_semi_structured_mm import _sparse_semi_structured_mm
+from ._sparse_sparse_matmul import _sparse_sparse_matmul, _sparse_sparse_matmul_out
 from ._sparse_sum_backward import _sparse_sum_backward, _sparse_sum_backward_out
 from ._stack import _stack
+from ._standard_gamma import standard_gamma
+from ._standard_gamma_grad import standard_gamma_grad
 from ._transform_bias_rescale_qkv import _transform_bias_rescale_qkv
 from ._unsafe_masked_index import _unsafe_masked_index
 from ._unsafe_masked_index_put_accumulate import _unsafe_masked_index_put_accumulate
 from ._upsample_nearest_exact1d import _upsample_nearest_exact1d
+from ._weight_int4pack_mm_with_scales_and_zeros import (
+    _weight_int4pack_mm_with_scales_and_zeros,
+)
 from ._weight_norm import _weight_norm
 from ._weight_norm_differentiable_backward import weight_norm_differentiable_backward
 from ._wrapped_linear_prepack import _wrapped_linear_prepack
+from ._wrapped_quantized_linear_prepacked import _wrapped_quantized_linear_prepacked
 from .abs import abs, abs_
 from .absolute import absolute
 from .acos import acos
 from .act_quant import act_quant_triton
 from .add import add, add_
+from .addbmm import addbmm, addbmm_
 from .addcdiv import addcdiv, addcdiv_out
 from .addcmul import addcmul, addcmul_out
 from .addmm import addmm, addmm_dtype, addmm_dtype_out, addmm_out
@@ -235,6 +267,7 @@ from .batch_norm_elemt import batch_norm_elemt
 from .batch_norm_stats import batch_norm_stats
 from .batch_norm_update_stats import batch_norm_update_stats
 from .bernoulli_ import bernoulli_
+from .bilinear import bilinear
 from .binary_cross_entropy_backward import binary_cross_entropy_backward
 from .bincount import bincount
 from .bitwise_and import (
@@ -256,6 +289,8 @@ from .bitwise_or import (
 from .bitwise_right_shift import bitwise_right_shift
 from .block_diag import block_diag
 from .bmm import bmm, bmm_out
+from .bmm_w8a8 import bmm_w8a8
+from .bmm_w8a8_fp8 import bmm_w8a8_fp8
 from .cartesian_prod import run as cartesian_prod
 from .cast_Byte import cast_Byte
 from .cast_Char import cast_Char
@@ -267,6 +302,7 @@ from .cat import cat, cat_out
 from .cdist import _cdist_backward, _cdist_forward, cdist
 from .ceil import ceil, ceil_, ceil_out
 from .celu import celu, celu_
+from .chain_matmul import chain_matmul, chain_matmul_out
 from .chalf import chalf
 from .channel_shuffle import channel_shuffle
 from .choose_qparams_optimized import choose_qparams_optimized
@@ -306,6 +342,7 @@ from .cummin import cummin
 from .cumprod import cumprod, cumprod_
 from .cumsum import cumsum, cumsum_out, normed_cumsum
 from .cumulative_trapezoid import cumulative_trapezoid
+from .dequantize import dequantize
 from .diag import diag
 from .diag_embed import diag_embed
 from .diagflat import diagflat
@@ -342,6 +379,22 @@ from .expm1 import expm1, expm1_, expm1_out
 from .exponential_ import exponential_
 from .eye import eye
 from .eye_m import eye_m
+from .fake_quantize_per_channel_affine import fake_quantize_per_channel_affine
+from .fake_quantize_per_channel_affine_cachemask import (
+    fake_quantize_per_channel_affine_cachemask,
+    fake_quantize_per_channel_affine_cachemask_out,
+)
+from .fake_quantize_per_channel_affine_cachemask_backward import (
+    fake_quantize_per_channel_affine_cachemask_backward,
+)
+from .fake_quantize_per_tensor_affine import fake_quantize_per_tensor_affine
+from .fake_quantize_per_tensor_affine_cachemask import (
+    fake_quantize_per_tensor_affine_cachemask,
+    fake_quantize_per_tensor_affine_cachemask_out,
+)
+from .fake_quantize_per_tensor_affine_cachemask_backward import (
+    fake_quantize_per_tensor_affine_cachemask_backward,
+)
 from .feature_alpha_dropout import feature_alpha_dropout
 from .feature_alpha_dropout_ import feature_alpha_dropout_
 from .feature_dropout import feature_dropout, feature_dropout_
@@ -366,12 +419,14 @@ from .frexp import frexp
 from .full import full
 from .full_like import full_like
 from .functional_assert_async import _functional_assert_async
+from .fused_moving_avg_obs_fake_quant import fused_moving_avg_obs_fake_quant
 from .fw_primal_copy import _fw_primal_copy, _fw_primal_copy_out
 from .gather import gather, gather_backward
 from .gcd import gcd, gcd_out
 from .ge import ge, ge_scalar
 from .gelu import gelu, gelu_, gelu_backward
 from .gemma_rms_norm import gemma_rms_norm
+from .ger import ger
 from .get_paged_mqa_logits_metadata import get_paged_mqa_logits_metadata
 from .get_scheduler_metadata import get_scheduler_metadata
 from .glu import glu, glu_backward
@@ -398,10 +453,15 @@ from .hash_tensor import hash_tensor
 from .histc import histc
 from .histogram import histogram, histogram_bin_ct, histogram_bins_tensor
 from .histogramdd import histogramdd
+from .hspmm import hspmm
 from .hstack import hstack
 from .hypot import hypot, hypot_out
 from .i0 import i0, i0_out
 from .i0_ import i0_
+from .igamma import igamma
+from .igamma_ import igamma_
+from .igammac import igammac, igammac_out
+from .igammac_ import igammac_
 from .index import index
 from .index_add import index_add, index_add_
 from .index_put import (
@@ -413,6 +473,8 @@ from .index_select import index_select
 from .infinitely_differentiable_gelu_backward import (
     infinitely_differentiable_gelu_backward,
 )
+from .inner import inner
+from .int_mm import int_mm, int_mm_out
 from .int_repr import int_repr
 from .is_same_size import is_same_size
 from .isclose import allclose, isclose
@@ -430,9 +492,13 @@ from .leaky_relu import leaky_relu, leaky_relu_, leaky_relu_out
 from .lerp import lerp_scalar, lerp_scalar_, lerp_tensor, lerp_tensor_
 from .less_equal import less_equal, less_equal_scalar
 from .less_equal_ import less_equal_, less_equal_scalar_
+from .lgamma_ import lgamma, lgamma_
 from .lift_fresh import lift_fresh
 from .lift_fresh_copy import lift_fresh_copy, lift_fresh_copy_out
+from .linalg_multi_dot import linalg_multi_dot, linalg_multi_dot_out
 from .linalg_norm import linalg_norm
+from .linalg_vecdot import linalg_vecdot, linalg_vecdot_out
+from .linear import linear
 from .linspace import linspace
 from .log import log
 from .log1p_ import log1p_
@@ -459,6 +525,11 @@ from .logsumexp import logsumexp
 from .lt import lt, lt_scalar
 from .mT import mT
 from .make_dual_copy import _make_dual_copy, _make_dual_copy_out
+from .make_per_channel_quantized_tensor import _make_per_channel_quantized_tensor
+from .make_per_tensor_quantized_tensor import (
+    _make_per_tensor_quantized_tensor,
+    _make_per_tensor_quantized_tensor_out,
+)
 from .margin_ranking_loss import margin_ranking_loss
 from .masked_fill import masked_fill, masked_fill_
 from .masked_scatter import masked_scatter, masked_scatter_
@@ -478,6 +549,7 @@ from .mean import mean, mean_dim
 from .min import min, min_dim
 from .minimum import minimum
 from .mish_backward import mish_backward
+from .mixed_dtypes_linear import mixed_dtypes_linear
 from .mm import mm, mm_out
 from .mode import mode
 from .mse_loss import mse_loss
@@ -489,6 +561,8 @@ from .multilabel_margin_loss_backward import multilabel_margin_loss_backward
 from .multilabel_margin_loss_forward import multilabel_margin_loss_forward
 from .multinomial import multinomial
 from .mv import mv
+from .mvlgamma import mvlgamma
+from .mvlgamma_ import mvlgamma_
 from .nan_to_num import nan_to_num
 from .nanmedian import nanmedian, nanmedian_dim, nanmedian_dim_values, nanmedian_out
 from .nanquantile import (
@@ -540,6 +614,7 @@ from .pixel_shuffle import pixel_shuffle
 from .pixel_unshuffle import pixel_unshuffle, pixel_unshuffle_out
 from .poisson_nll_loss import poisson_nll_loss
 from .polar import polar
+from .polygamma import polygamma, polygamma_, polygamma_out
 from .pow import (
     pow_scalar,
     pow_tensor_scalar,
@@ -550,6 +625,8 @@ from .pow import (
 from .prelu import prelu
 from .prod import prod, prod_dim
 from .quantile import quantile
+from .quantize_per_channel import quantize_per_channel, quantize_per_channel_out
+from .quantize_per_tensor import quantize_per_tensor, quantize_per_tensor_out
 from .quantized_batch_norm import quantized_batch_norm, quantized_batch_norm_out
 from .rand import rand
 from .rand_like import rand_like
@@ -1051,12 +1128,16 @@ from .crow_indices_copy import crow_indices_copy
 from .indices_copy import indices_copy
 from .nested_to_padded_tensor import nested_to_padded_tensor
 from .row_indices_copy import row_indices_copy
+from .scaled_grouped_mm import scaled_grouped_mm
+from .scaled_mm import scaled_mm, scaled_mm_out
+from .smm import smm
 from .sparse_compressed_tensor import sparse_compressed_tensor
 from .sparse_coo_tensor import sparse_coo_tensor
 from .sparse_csc_tensor import sparse_csc_tensor
 from .sparse_csr_tensor import sparse_csr_tensor
 from .sparse_mask import sparse_mask
 from .sparse_resize_ import sparse_resize_
+from .sparse_sampled_addmm import sparse_sampled_addmm, sparse_sampled_addmm_out
 from .spdiags import spdiags
 from .split_copy import split_copy
 from .split_with_sizes_copy import split_with_sizes_copy
@@ -1173,12 +1254,17 @@ from .ldexp import ldexp, ldexp_out
 from .ldexp_ import ldexp_
 from .not_equal import not_equal, not_equal_scalar
 from .or_tensor import or_tensor
+from .sspaddmm import sspaddmm, sspaddmm_out
+from .tensordot import tensordot, tensordot_out
 from .transpose_copy import transpose_copy
+from .trilinear import _trilinear, _trilinear_out
 from .triplet_margin_loss import triplet_margin_loss
 from .unbind_copy import unbind_copy
 from .view_as_complex_copy import view_as_complex_copy
 from .view_as_real_copy import view_as_real_copy
 from .view_copy import view_copy
+from .weight_int4pack_mm import weight_int4pack_mm
+from .weight_int8pack_mm import weight_int8pack_mm
 from .xlogy import (
     xlogy,
     xlogy_out,
@@ -1216,9 +1302,17 @@ __all__ = [
     "_conj_copy",
     "_conj_copy_out",
     "_conv_depthwise2d",
+    "_cslt_sparse_mm",
     "_ctc_loss",
     "_ctc_loss_backward",
+    "_cummin_helper",
     "_dim_arange",
+    "_dyn_quant_matmul_4bit",
+    "_fake_quantize_learnable_per_channel_affine",
+    "_fake_quantize_learnable_per_channel_affine_backward",
+    "_fake_quantize_learnable_per_tensor_affine",
+    "_fake_quantize_learnable_per_tensor_affine_backward",
+    "_fake_quantize_per_tensor_affine_cachemask_tensor_qparams",
     "_fill_mem_eff_dropout_mask_",
     "_foreach_abs",
     "_foreach_abs_",
@@ -1315,6 +1409,9 @@ __all__ = [
     "_logcumsumexp_out",
     "_make_dual_copy",
     "_make_dual_copy_out",
+    "_make_per_channel_quantized_tensor",
+    "_make_per_tensor_quantized_tensor",
+    "_make_per_tensor_quantized_tensor_out",
     "_masked_scale",
     "_masked_softmax",
     "_masked_softmax_backward",
@@ -1339,20 +1436,32 @@ __all__ = [
     "_resize_output_",
     "_rowwise_prune",
     "_safe_softmax",
+    "_scaled_grouped_mm_v2",
+    "_scaled_mm_v2",
     "_segment_reduce_backward",
     "_segment_reduce_backward_out",
+    "_sparse_mm",
+    "_sparse_mm_reduce_impl",
+    "_sparse_semi_structured_addmm",
+    "_sparse_semi_structured_mm",
+    "_sparse_sparse_matmul",
+    "_sparse_sparse_matmul_out",
     "_sparse_sum_backward",
     "_sparse_sum_backward_out",
     "_stack",
     "_transform_bias_rescale_qkv",
+    "_trilinear",
+    "_trilinear_out",
     "_unique2",
     "_unsafe_masked_index",
     "_unsafe_masked_index_put_accumulate",
     "_upsample_bicubic2d_aa",
     "_upsample_bicubic2d_aa_backward",
     "_upsample_nearest_exact1d",
+    "_weight_int4pack_mm_with_scales_and_zeros",
     "_weight_norm",
     "_wrapped_linear_prepack",
+    "_wrapped_quantized_linear_prepacked",
     "abs",
     "abs_",
     "absolute",
@@ -1360,6 +1469,8 @@ __all__ = [
     "act_quant_triton",
     "add",
     "add_",
+    "addbmm",
+    "addbmm_",
     "addcdiv",
     "addcdiv_out",
     "addcmul",
@@ -1426,6 +1537,7 @@ __all__ = [
     "batch_norm_stats",
     "batch_norm_update_stats",
     "bernoulli_",
+    "bilinear",
     "binary_cross_entropy_backward",
     "bincount",
     "bitwise_and_scalar",
@@ -1445,6 +1557,8 @@ __all__ = [
     "block_diag",
     "bmm",
     "bmm_out",
+    "bmm_w8a8",
+    "bmm_w8a8_fp8",
     "c_acos",
     "c_asin",
     "c_atan",
@@ -1482,6 +1596,8 @@ __all__ = [
     "ceil_out",
     "celu",
     "celu_",
+    "chain_matmul",
+    "chain_matmul_out",
     "chalf",
     "channel_shuffle",
     "choose_qparams_optimized",
@@ -1532,6 +1648,7 @@ __all__ = [
     "cumsum",
     "cumsum_out",
     "cumulative_trapezoid",
+    "dequantize",
     "diag",
     "diag_embed",
     "diagflat",
@@ -1574,6 +1691,14 @@ __all__ = [
     "exponential_",
     "eye",
     "eye_m",
+    "fake_quantize_per_channel_affine",
+    "fake_quantize_per_channel_affine_cachemask",
+    "fake_quantize_per_channel_affine_cachemask_backward",
+    "fake_quantize_per_channel_affine_cachemask_out",
+    "fake_quantize_per_tensor_affine",
+    "fake_quantize_per_tensor_affine_cachemask",
+    "fake_quantize_per_tensor_affine_cachemask_backward",
+    "fake_quantize_per_tensor_affine_cachemask_out",
     "feature_alpha_dropout",
     "feature_alpha_dropout_",
     "feature_dropout",
@@ -1613,6 +1738,7 @@ __all__ = [
     "frexp",
     "full",
     "full_like",
+    "fused_moving_avg_obs_fake_quant",
     "gather",
     "gather_backward",
     "gcd",
@@ -1623,6 +1749,7 @@ __all__ = [
     "gelu_",
     "gelu_backward",
     "gemma_rms_norm",
+    "ger",
     "get_paged_mqa_logits_metadata",
     "get_scheduler_metadata",
     "glu",
@@ -1653,12 +1780,18 @@ __all__ = [
     "histogram_bin_ct",
     "histogram_bins_tensor",
     "histogramdd",
+    "hspmm",
     "hstack",
     "hypot",
     "hypot_out",
     "i0",
     "i0_",
     "i0_out",
+    "igamma",
+    "igamma_",
+    "igammac",
+    "igammac_",
+    "igammac_out",
     "index",
     "index_add",
     "index_add_",
@@ -1666,6 +1799,9 @@ __all__ = [
     "index_put_",
     "index_select",
     "infinitely_differentiable_gelu_backward",
+    "inner",
+    "int_mm",
+    "int_mm_out",
     "int_repr",
     "is_same_size",
     "isclose",
@@ -1697,10 +1833,17 @@ __all__ = [
     "less_equal_",
     "less_equal_scalar",
     "less_equal_scalar_",
+    "lgamma",
+    "lgamma_",
     "lift_fresh",
     "lift_fresh_copy",
     "lift_fresh_copy_out",
+    "linalg_multi_dot",
+    "linalg_multi_dot_out",
     "linalg_norm",
+    "linalg_vecdot",
+    "linalg_vecdot_out",
+    "linear",
     "linspace",
     "log",
     "log1p_",
@@ -1752,6 +1895,7 @@ __all__ = [
     "min_dim",
     "minimum",
     "mish_backward",
+    "mixed_dtypes_linear",
     "mm",
     "mm_out",
     "mode",
@@ -1765,6 +1909,8 @@ __all__ = [
     "multilabel_margin_loss_forward",
     "multinomial",
     "mv",
+    "mvlgamma",
+    "mvlgamma_",
     "nan_to_num",
     "nanmedian",
     "nanmedian_dim",
@@ -1819,6 +1965,9 @@ __all__ = [
     "pixel_unshuffle_out",
     "poisson_nll_loss",
     "polar",
+    "polygamma",
+    "polygamma_",
+    "polygamma_out",
     "pow_scalar",
     "pow_tensor_scalar",
     "pow_tensor_scalar_",
@@ -2298,6 +2447,10 @@ __all__ = [
     "msort",
     "nonzero_static",
     "normal_functional",
+    "quantize_per_channel",
+    "quantize_per_channel_out",
+    "quantize_per_tensor",
+    "quantize_per_tensor_out",
     "quantized_gru",
     "quantized_lstm",
     "randint",
@@ -2341,6 +2494,7 @@ __all__ = [
     "indices_copy",
     "nested_to_padded_tensor",
     "row_indices_copy",
+    "scaled_mm_out",
     "sparse_compressed_tensor",
     "sparse_coo_tensor",
     "sparse_csc_tensor",
@@ -2380,10 +2534,13 @@ __all__ = [
     "resize_",
     "resize_as",
     "resize_as_",
+    "scaled_grouped_mm",
+    "scaled_mm",
     "sparse_broadcast_to",
     "sparse_bsc_tensor_unsafe",
     "sparse_bsr_tensor_unsafe",
     "sparse_csc_tensor_unsafe",
+    "tensordot_out",
     "to_sparse_semi_structured",
     "acosh",
     "acosh_",
@@ -2451,11 +2608,21 @@ __all__ = [
     "row_stack",
     "sign",
     "sinc",
+    "smm",
+    "sparse_sampled_addmm",
+    "sparse_sampled_addmm_out",
+    "sspaddmm",
+    "sspaddmm_out",
+    "standard_gamma",
+    "standard_gamma_grad",
     "std_mean",
+    "tensordot",
     "transpose_copy",
     "unbind_copy",
     "unfold_copy",
     "view_as_complex_copy",
     "view_as_real_copy",
     "view_copy",
+    "weight_int4pack_mm",
+    "weight_int8pack_mm",
 ]
