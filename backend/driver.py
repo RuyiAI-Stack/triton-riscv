@@ -10,6 +10,7 @@ import triton
 from triton._C.libtriton import native_specialize_impl
 
 from pathlib import Path
+from time import perf_counter_ns
 
 from triton.runtime.cache import get_cache_manager
 from triton.backends.driver import DriverBase
@@ -897,6 +898,37 @@ class CPUUtils(object):
         return None
 
 
+def _do_bench_cpu(
+    fn, warmup=25, rep=100, grad_to_none=None, quantiles=None, return_mode="mean"
+):
+    """Measure synchronous CPU launches in milliseconds using a host clock."""
+    from triton.testing import _summarize_statistics
+
+    assert return_mode in ("min", "max", "mean", "median", "all")
+    warmup_ns = int(warmup * 1_000_000)
+    repeat_ns = int(rep * 1_000_000)
+
+    # Compile and load the kernel before starting either timed window.
+    fn()
+    warmup_deadline = perf_counter_ns() + warmup_ns
+    while perf_counter_ns() < warmup_deadline:
+        fn()
+
+    times = []
+    repeat_deadline = perf_counter_ns() + repeat_ns
+    while True:
+        if grad_to_none is not None:
+            for tensor in grad_to_none:
+                tensor.grad = None
+        start = perf_counter_ns()
+        fn()
+        end = perf_counter_ns()
+        times.append((end - start) / 1_000_000)
+        if end >= repeat_deadline:
+            break
+    return _summarize_statistics(times, quantiles, return_mode)
+
+
 class CPUDriver(DriverBase):
     def __init__(self):
         super().__init__()
@@ -922,9 +954,7 @@ class CPUDriver(DriverBase):
             return True
 
     def get_benchmarker(self):
-        from triton.testing import do_bench
-
-        return do_bench
+        return _do_bench_cpu
 
     def get_device_capability(self):
         return ("cpu", 0)
