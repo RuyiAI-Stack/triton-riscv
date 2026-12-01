@@ -1078,13 +1078,19 @@ def _llir_to_bin(llir: str, metadata, options=None):
                 # of generated Triton IR when optimized (including masked
                 # copies and scalar random-number kernels). Keep native
                 # codegen unoptimized until those backend issues are fixed.
+                #
+                # Read the features through RiscvToolchain.from_env() as the
+                # cross-compile and IME paths do: the module constant here
+                # ignores TRITON_RISCV_LLC_FEATURES, which README.md documents
+                # as the override, for the native path every plain @triton.jit
+                # call actually takes.
                 llc_args = [
                     llc_path,
                     src_path,
                     "-filetype=obj",
                     "-O0",
                     "-relocation-model=pic",
-                    f"-mattr={DEFAULT_LLC_FEATURES}",
+                    f"-mattr={RiscvToolchain.from_env().llc_features}",
                     "-o",
                     dst_path,
                 ]
