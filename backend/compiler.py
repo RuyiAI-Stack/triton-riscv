@@ -115,7 +115,10 @@ def _ttir_to_ttsharedir(mod, options=None):
             and target.split("-", 1)[0] in {"x86_64", "AMD64", "riscv64"}
             and not _use_ime_pipeline()
         ):
-            linalg_experimental_opts += " reassociate-contiguous-row-sums=true"
+            linalg_experimental_opts += (
+                " reassociate-contiguous-row-sums=true"
+                f" row-sum-vector-width={options.row_sum_vector_width}"
+            )
 
         subprocess_args = [
             triton_shared_opt_path,
@@ -1141,11 +1144,15 @@ class CPUOptions:
     openmp_num_threads: int = 0
     allow_fp_reassoc: bool = False
     target_vector_bits: int | None = None
+    row_sum_vector_width: int = 16
 
     def __post_init__(self):
         bits = self.target_vector_bits
         if bits is not None and (bits < 32 or bits & (bits - 1)):
             raise ValueError("target_vector_bits must be a power of two >= 32")
+        width = self.row_sum_vector_width
+        if type(width) is not int or not 0 < width < 2**63:
+            raise ValueError("row_sum_vector_width must be a positive int64")
 
     def hash(self):
         key = "_".join([f"{name}-{val}" for name, val in self.__dict__.items()])

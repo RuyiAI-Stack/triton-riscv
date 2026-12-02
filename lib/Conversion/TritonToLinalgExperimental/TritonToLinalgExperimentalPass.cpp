@@ -764,7 +764,8 @@ static void normalizeContractBuffers(ModuleOp module) {
 
 // TritonArithToLinalg transposes axis-1 reductions so that dimension zero
 // is reduced. Recover the contiguous source when reassociation is permitted.
-static void vectorizeContiguousRowSum(linalg::ReduceOp reduce) {
+static void vectorizeContiguousRowSum(linalg::ReduceOp reduce,
+                                      int64_t vectorWidth) {
   if (!reduce.hasPureTensorSemantics() || reduce.getInputs().size() != 1 ||
       reduce.getInits().size() != 1 ||
       reduce.getDimensions() != ArrayRef<int64_t>{0})
@@ -798,9 +799,7 @@ static void vectorizeContiguousRowSum(linalg::ReduceOp reduce) {
   OpBuilder builder(reduce);
   Location loc = reduce.getLoc();
   int64_t columns = type.getDimSize(1);
-  // Bound the LLVM vector type even for very wide Triton blocks. LLVM
-  // legalizes each chunk into registers of the selected target's width.
-  int64_t width = std::min<int64_t>(columns, 64);
+  int64_t width = std::min(columns, vectorWidth);
   auto vectorType = VectorType::get({width}, type.getElementType());
   auto flags = arith::FastMathFlags::reassoc;
   Value zero = arith::ConstantIndexOp::create(builder, loc, 0);
@@ -868,6 +867,10 @@ public:
 
   void runOnOperation() override {
     ModuleOp module = getOperation();
+    if (rowSumVectorWidth <= 0) {
+      module.emitError("row-sum-vector-width must be positive");
+      return signalPassFailure();
+    }
     TritonLoweringConfig config{emitContract};
     if (emitContract &&
         failed(mlir::triton::contract::checkKernelContractVersions(module)))
@@ -969,7 +972,9 @@ public:
       return signalPassFailure();
     if (!emitContract) {
       if (reassociateContiguousRowSums)
-        module.walk(vectorizeContiguousRowSum);
+        module.walk([&](linalg::ReduceOp reduce) {
+          vectorizeContiguousRowSum(reduce, rowSumVectorWidth);
+        });
       return;
     }
 
