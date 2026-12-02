@@ -55,6 +55,25 @@ def test_foreach_max_integer_list():
         torch.testing.assert_close(g, r, rtol=0, atol=0)
 
 
+def test_foreach_max_preserves_int64_precision():
+    # fp32 cannot represent 2^24 + 1, so the accumulator must stay int64.
+    xs = [torch.tensor([16777217, 2, 3], dtype=torch.int64)]
+    ref = torch._foreach_max([x.clone() for x in xs])
+    got = _foreach_max([x.clone() for x in xs])
+    assert got[0].dtype == torch.int64
+    assert got[0].item() == 16777217
+    torch.testing.assert_close(got[0], ref[0], rtol=0, atol=0)
+
+
+def test_foreach_max_preserves_floating_input_dtype():
+    for dt in (torch.float16, torch.float64):
+        xs = [torch.tensor([1.0, 2.0, 3.0], dtype=dt)]
+        ref = torch._foreach_max([x.clone() for x in xs])
+        got = _foreach_max([x.clone() for x in xs])
+        assert got[0].dtype == dt
+        torch.testing.assert_close(got[0], ref[0], rtol=1e-3, atol=1e-3)
+
+
 @pytest.mark.parametrize("ord", [0, 1, 2, 3, float("inf"), float("-inf")])
 def test_foreach_norm_orders(ord):
     xs = make_list([(128,), (1023,)], seed=1)
