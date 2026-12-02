@@ -88,11 +88,11 @@ def special_zeta_flat_kernel(
 
     res = tl.where(done, s, s_em)
     res = tl.where(x == 1.0, float("inf"), res)
-    res = tl.where(x < 1.0, float("nan"), res)
     res = tl.where((q <= 0.0) & (q == tl.floor(q)), float("inf"), res)
     res = tl.where(
         (q <= 0.0) & (q != tl.floor(q)) & (x != tl.floor(x)), float("nan"), res
     )
+    res = tl.where(x < 1.0, float("nan"), res)
     res = tl.where(x != x, x, res)
     res = tl.where(q != q, q, res)
 

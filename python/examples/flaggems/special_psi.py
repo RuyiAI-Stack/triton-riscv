@@ -5,8 +5,8 @@ import triton.language as tl
 # psi (digamma), the same recurrence + asymptotic series as the digamma_
 # port (reflection below 0.5, recurrence to >= 8, Bernoulli tail), with
 # the special-namespace boundary contract pinned on top (probed on torch
-# CPU): psi(+-0) = -inf, psi at negative integers = nan, psi(+inf) =
-# +inf, psi(-inf) = nan, nan stays nan.
+# CPU): psi(+0) = -inf, psi(-0) = +inf, psi at negative integers = nan,
+# psi(+inf) = +inf, psi(-inf) = nan, nan stays nan.
 
 
 @triton.jit
@@ -46,7 +46,7 @@ def _psi_flat32(x_ptr, out_ptr, n_elements, BLOCK_SIZE: tl.constexpr):
     cot = tl.cos(pi * x) / tl.sin(pi * x)
     res = tl.where(reflect, psi_y - pi * cot, psi_y)
 
-    res = tl.where(x == 0.0, float("-inf"), res)
+    res = tl.where(x == 0.0, -1.0 / x, res)
     res = tl.where((x < 0.0) & (x == tl.floor(x)), float("nan"), res)
     res = tl.where(x == float("inf"), float("inf"), res)
     res = tl.where(x != x, x, res)

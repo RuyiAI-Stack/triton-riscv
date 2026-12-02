@@ -49,6 +49,6 @@ def special_logsumexp(x, dim, keepdim=False):
     out = out.view(x_c.shape[:-1])
     if keepdim:
         out = out.unsqueeze(-1)
-    if moved:
-        out = out.movedim(-1, dim)
+        if moved:
+            out = out.movedim(-1, dim)
     return out

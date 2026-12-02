@@ -31,6 +31,31 @@ def test_special_round_boundary_halves():
 
     torch.testing.assert_close(tri, ref, rtol=0, atol=0)
     assert tri.tolist() == [0.0, 2.0, 2.0, 4.0, -0.0, -2.0, -2.0, -4.0, 0.0, 1.0]
+    # tolist() cannot distinguish +0.0 from -0.0, so pin the sign explicitly.
+    assert torch.signbit(tri).tolist() == [
+        False,
+        False,
+        False,
+        False,
+        True,
+        True,
+        True,
+        True,
+        False,
+        False,
+    ]
+
+
+def test_special_round_negative_zero_sign():
+    x = torch.tensor([-0.4, -0.04], dtype=torch.float32)
+    ref = torch.special.round(x)
+    tri = special_round(x)
+    ref_d = torch.special.round(x, decimals=1)
+    tri_d = special_round(x, decimals=1)
+    assert bool(torch.signbit(tri).all()) and bool(torch.signbit(ref).all())
+    assert bool(torch.signbit(tri_d).all()) and bool(torch.signbit(ref_d).all())
+    torch.testing.assert_close(tri, ref, rtol=0, atol=0)
+    torch.testing.assert_close(tri_d, ref_d, rtol=0, atol=0)
 
 
 def test_special_round_special_values():
