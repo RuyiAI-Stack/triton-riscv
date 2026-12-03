@@ -47,11 +47,17 @@ def test__sparse_sum_dim(dim):
     ref = torch.ops.aten._sparse_sum.dim(x, dim)
     tri = _sparse_sum_dim(x, dim)
 
-    assert tri.layout == torch.sparse_coo
+    # summing every sparse dim collapses to a dense total; keeping any
+    # sparse dim leaves a sparse COO result
     assert tri.shape == ref.shape
-    torch.testing.assert_close(
-        tri.coalesce().to_dense(), ref.coalesce().to_dense(), rtol=1e-5, atol=1e-6
-    )
+    if ref.layout == torch.sparse_coo:
+        assert tri.layout == torch.sparse_coo
+        torch.testing.assert_close(
+            tri.coalesce().to_dense(), ref.coalesce().to_dense(), rtol=1e-5, atol=1e-6
+        )
+    else:
+        assert tri.layout == ref.layout
+        torch.testing.assert_close(tri, ref, rtol=1e-5, atol=1e-6)
 
 
 @pytest.mark.parametrize("dim", [[0], [1]])

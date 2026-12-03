@@ -46,12 +46,13 @@ def test_matrix_h_strided_views():
 def test_matrix_h_autograd_flow():
     torch.manual_seed(0)
     xc = torch.randn(4, 5, dtype=torch.complex64, device="cpu", requires_grad=True)
-    grad_c = torch.randn(4, 5, dtype=torch.complex64, device="cpu")
+    # the gradient carries the output's (transposed) shape
+    grad_c = torch.randn(5, 4, dtype=torch.complex64, device="cpu")
     matrix_H(xc).backward(grad_c)
     torch.testing.assert_close(xc.grad, grad_c.mH, rtol=0, atol=0)
 
     xr = torch.randn(4, 5, device="cpu", requires_grad=True)
-    grad_r = torch.randn(4, 5, device="cpu")
+    grad_r = torch.randn(5, 4, device="cpu")
     matrix_H(xr).backward(grad_r)
     torch.testing.assert_close(xr.grad, grad_r.t(), rtol=0, atol=0)
 

@@ -192,11 +192,20 @@ from ._rowwise_prune import _rowwise_prune
 from ._safe_softmax import _safe_softmax
 from ._scaled_grouped_mm_v2 import _scaled_grouped_mm_v2
 from ._scaled_mm_v2 import _scaled_mm_v2
+from ._sparse_addmm import _sparse_addmm
 from ._sparse_mm import _sparse_mm
 from ._sparse_mm_reduce_impl import _sparse_mm_reduce_impl
+from ._sparse_mm_reduce_impl_backward import _sparse_mm_reduce_impl_backward
 from ._sparse_semi_structured_addmm import _sparse_semi_structured_addmm
 from ._sparse_semi_structured_mm import _sparse_semi_structured_mm
 from ._sparse_sparse_matmul import _sparse_sparse_matmul, _sparse_sparse_matmul_out
+from ._sparse_sum import (
+    _sparse_sum,
+    _sparse_sum_dim,
+    _sparse_sum_dim_dtype,
+    _sparse_sum_dim_out,
+    _sparse_sum_dtype,
+)
 from ._sparse_sum_backward import _sparse_sum_backward, _sparse_sum_backward_out
 from ._stack import _stack
 from ._standard_gamma import standard_gamma
@@ -205,6 +214,10 @@ from ._transform_bias_rescale_qkv import _transform_bias_rescale_qkv
 from ._unsafe_masked_index import _unsafe_masked_index
 from ._unsafe_masked_index_put_accumulate import _unsafe_masked_index_put_accumulate
 from ._upsample_nearest_exact1d import _upsample_nearest_exact1d
+from ._validate_sparse_bsc_tensor_args import _validate_sparse_bsc_tensor_args
+from ._validate_sparse_compressed_tensor_args import (
+    _validate_sparse_compressed_tensor_args,
+)
 from ._weight_int4pack_mm_with_scales_and_zeros import (
     _weight_int4pack_mm_with_scales_and_zeros,
 )
@@ -217,12 +230,14 @@ from .absolute import absolute
 from .acos import acos
 from .act_quant import act_quant_triton
 from .add import add, add_
+from .add_rms_norm import add_rms_norm
 from .addbmm import addbmm, addbmm_
 from .addcdiv import addcdiv, addcdiv_out
 from .addcmul import addcmul, addcmul_out
 from .addmm import addmm, addmm_dtype, addmm_dtype_out, addmm_out
 from .addmv import addmv, addmv_out
 from .addr import addr
+from .alias import alias, alias_backward
 from .alias_copy import alias_copy, alias_copy_out
 from .all import all, all_dim, all_dims
 from .alpha_dropout import alpha_dropout
@@ -266,7 +281,9 @@ from .batch_norm_backward_reduce import batch_norm_backward_reduce
 from .batch_norm_elemt import batch_norm_elemt
 from .batch_norm_stats import batch_norm_stats
 from .batch_norm_update_stats import batch_norm_update_stats
+from .beam_search_score import beam_search_score, beam_search_score_
 from .bernoulli_ import bernoulli_
+from .bf16_paged_mqa_logits import bf16_paged_mqa_logits
 from .bilinear import bilinear
 from .binary_cross_entropy_backward import binary_cross_entropy_backward
 from .bincount import bincount
@@ -296,6 +313,8 @@ from .cast_Byte import cast_Byte
 from .cast_Char import cast_Char
 from .cast_Double import cast_Double
 from .cast_Float import cast_Float
+from .cast_Half import cast_Half
+from .cast_Int import cast_Int
 from .cast_Long import cast_Long
 from .cast_Short import cast_Short
 from .cat import cat, cat_out
@@ -320,6 +339,7 @@ from .clone import clone
 from .col2im import col2im
 from .column_stack import column_stack, column_stack_out
 from .combinations import combinations
+from .concat_and_cache_mla import concat_and_cache_mla
 from .concatenate import concatenate
 from .conj_physical import conj_physical
 from .contiguous import contiguous
@@ -327,6 +347,7 @@ from .conv1d import conv1d
 from .conv2d import conv2d
 from .conv3d import conv3d
 from .conv_depthwise2d import _conv_depthwise2d
+from .convolution_overrideable_backward import convolution_overrideable_backward
 from .copy import copy, copy_
 from .copysign import copysign, copysign_out
 from .corrcoef import corrcoef
@@ -337,17 +358,23 @@ from .cov import cov
 from .cudnn_batch_norm_backward import cudnn_batch_norm_backward
 from .cudnn_convolution_add_relu import cudnn_convolution_add_relu
 from .cudnn_convolution_relu import cudnn_convolution_relu
+from .cudnn_ctc_loss import cudnn_ctc_loss
 from .cummax import cummax
 from .cummin import cummin
 from .cumprod import cumprod, cumprod_
 from .cumsum import cumsum, cumsum_out, normed_cumsum
+from .cumsum_backward import cumsum_backward
 from .cumulative_trapezoid import cumulative_trapezoid
+from .deg2rad_backward import deg2rad_backward
 from .dequantize import dequantize
+from .dgeglu import dgeglu
 from .diag import diag
 from .diag_embed import diag_embed
+from .diag_embed_backward import diag_embed_backward
 from .diagflat import diagflat
 from .diagonal import diagonal_backward
 from .diagonal_copy import diagonal_copy
+from .diagonal_scatter_backward import diagonal_scatter_backward
 from .diff import diff
 from .digamma_ import digamma_
 from .dim_arange import _dim_arange
@@ -362,9 +389,11 @@ from .div import (
     true_divide_out,
 )
 from .dot import dot
+from .dreglu import dreglu
 from .dropout import dropout, dropout_backward
 from .dropout_ import dropout_
 from .dstack import dstack
+from .dswiglu import dswiglu
 from .elu import elu, elu_, elu_backward
 from .embedding import embedding, embedding_backward
 from .embedding_dense_backward import embedding_dense_backward
@@ -419,12 +448,17 @@ from .frexp import frexp
 from .full import full
 from .full_like import full_like
 from .functional_assert_async import _functional_assert_async
+from .fused_deepseek_v4_qnorm_rope_kv_rope_insert import (
+    fused_deepseek_v4_qnorm_rope_kv_rope_insert,
+)
 from .fused_moving_avg_obs_fake_quant import fused_moving_avg_obs_fake_quant
 from .fw_primal_copy import _fw_primal_copy, _fw_primal_copy_out
 from .gather import gather, gather_backward
 from .gcd import gcd, gcd_out
 from .ge import ge, ge_scalar
+from .geglu import geglu
 from .gelu import gelu, gelu_, gelu_backward
+from .gelu_and_mul import gelu_and_mul
 from .gemma_rms_norm import gemma_rms_norm
 from .ger import ger
 from .get_paged_mqa_logits_metadata import get_paged_mqa_logits_metadata
@@ -440,6 +474,7 @@ from .greater import (
 )
 from .grid_sample import grid_sample
 from .group_gemm import group_mm
+from .grouped_gemm_w8a8 import grouped_gemm_w8a8
 from .groupnorm import group_norm, group_norm_backward
 from .gt import gt, gt_scalar
 from .hadamard_transform import hadamard_transform
@@ -474,6 +509,7 @@ from .infinitely_differentiable_gelu_backward import (
     infinitely_differentiable_gelu_backward,
 )
 from .inner import inner
+from .instance_norm import instance_norm
 from .int_mm import int_mm, int_mm_out
 from .int_repr import int_repr
 from .is_same_size import is_same_size
@@ -535,6 +571,9 @@ from .masked_fill import masked_fill, masked_fill_
 from .masked_scatter import masked_scatter, masked_scatter_
 from .masked_select import masked_select
 from .masked_select_backward import masked_select_backward
+from .matmul_bias_activation import matmul_bias_activation
+from .matmuladd import matmuladd
+from .matrix_H import matrix_H
 from .max import max, max_dim
 from .max_pool2d_with_indices import (
     max_pool2d_backward,
@@ -601,6 +640,7 @@ from .numpy_T import numpy_T
 from .one_hot import one_hot
 from .ones import ones
 from .ones_like import ones_like
+from .outer import outer
 from .pad import constant_pad_nd, pad
 from .pad_sequence import pad_sequence
 from .pairwise_distance import pairwise_distance
@@ -642,6 +682,7 @@ from .reflection_pad2d import reflection_pad2d, reflection_pad2d_out
 from .reflection_pad2d_backward import reflection_pad2d_backward
 from .reflection_pad3d import reflection_pad3d, reflection_pad3d_out
 from .reflection_pad3d_backward import reflection_pad3d_backward
+from .reglu import reglu
 from .relu import relu, relu_
 from .relu6 import relu6
 from .remainder import remainder, remainder_
@@ -661,6 +702,7 @@ from .replication_pad2d_backward import (
 )
 from .replication_pad3d import replication_pad3d
 from .replication_pad3d_backward import replication_pad3d_backward
+from .reshape_and_cache_flash import reshape_and_cache_flash
 from .reshape_as import reshape_as
 from .resize import resize, resize_
 from .resize_as import resize_as, resize_as_
@@ -679,6 +721,8 @@ from .rrelu_with_noise_backward import rrelu_with_noise_backward
 from .rrelu_with_noise_functional import rrelu_with_noise_functional
 from .rsqrt import rsqrt, rsqrt_
 from .rsub import rsub_scalar, rsub_tensor
+from .rwkv_ka_fusion import rwkv_ka_fusion
+from .rwkv_mm_sparsity import rwkv_mm_sparsity
 from .scalar_tensor import scalar_tensor
 from .scaled_softmax import scaled_softmax_backward, scaled_softmax_forward
 from .scatter import scatter, scatter_
@@ -721,7 +765,14 @@ from .softplus import softplus
 from .softshrink import softshrink, softshrink_out
 from .softshrink_backward import softshrink_backward
 from .sort import sort, sort_stable
+from .sparse_coo_tensor_unsafe import sparse_coo_tensor_unsafe
+from .sparse_coo_tensor_with_dims_and_tensors import (
+    sparse_coo_tensor_with_dims_and_tensors,
+)
+from .sparse_csr_prod import sparse_csr_prod
 from .sparse_csr_sum import sparse_csr_sum, sparse_csr_sum_out
+from .sparse_csr_tensor_unsafe import sparse_csr_tensor_unsafe
+from .sparse_resize_and_clear_ import sparse_resize_and_clear_
 from .special_airy_ai import special_airy_ai, special_airy_ai_out
 from .special_bessel_j0 import special_bessel_j0
 from .special_bessel_j1 import special_bessel_j1
@@ -795,10 +846,12 @@ from .special_zeta import (
 from .sqrt import sqrt, sqrt_
 from .square import square, square_, square_out
 from .stack import stack
+from .stage_deepseek_v4_mega_moe_inputs import stage_deepseek_v4_mega_moe_inputs
 from .std import std
 from .sub import sub, sub_
 from .sum import sum, sum_dim, sum_dim_out, sum_out
 from .sum_to_size import sum_to_size
+from .swiglu import swiglu
 from .t_copy import t_copy, t_copy_out
 from .tan import tan, tan_
 from .tanh import tanh, tanh_, tanh_backward
@@ -834,6 +887,7 @@ from .vdot import vdot
 from .vector_norm import vector_norm
 from .vstack import vstack
 from .w8a8_block_fp8_matmul import w8a8_block_fp8_matmul
+from .weight_norm import weight_norm
 from .weightnorm import (
     weight_norm_interface,
     weight_norm_interface_backward,
@@ -1440,14 +1494,21 @@ __all__ = [
     "_scaled_mm_v2",
     "_segment_reduce_backward",
     "_segment_reduce_backward_out",
+    "_sparse_addmm",
     "_sparse_mm",
     "_sparse_mm_reduce_impl",
+    "_sparse_mm_reduce_impl_backward",
     "_sparse_semi_structured_addmm",
     "_sparse_semi_structured_mm",
     "_sparse_sparse_matmul",
     "_sparse_sparse_matmul_out",
+    "_sparse_sum",
     "_sparse_sum_backward",
     "_sparse_sum_backward_out",
+    "_sparse_sum_dim",
+    "_sparse_sum_dim_dtype",
+    "_sparse_sum_dim_out",
+    "_sparse_sum_dtype",
     "_stack",
     "_transform_bias_rescale_qkv",
     "_trilinear",
@@ -1458,6 +1519,8 @@ __all__ = [
     "_upsample_bicubic2d_aa",
     "_upsample_bicubic2d_aa_backward",
     "_upsample_nearest_exact1d",
+    "_validate_sparse_bsc_tensor_args",
+    "_validate_sparse_compressed_tensor_args",
     "_weight_int4pack_mm_with_scales_and_zeros",
     "_weight_norm",
     "_wrapped_linear_prepack",
@@ -1469,6 +1532,7 @@ __all__ = [
     "act_quant_triton",
     "add",
     "add_",
+    "add_rms_norm",
     "addbmm",
     "addbmm_",
     "addcdiv",
@@ -1482,6 +1546,8 @@ __all__ = [
     "addmv",
     "addmv_out",
     "addr",
+    "alias",
+    "alias_backward",
     "alias_copy",
     "alias_copy_out",
     "all",
@@ -1536,7 +1602,10 @@ __all__ = [
     "batch_norm_elemt",
     "batch_norm_stats",
     "batch_norm_update_stats",
+    "beam_search_score",
+    "beam_search_score_",
     "bernoulli_",
+    "bf16_paged_mqa_logits",
     "bilinear",
     "binary_cross_entropy_backward",
     "bincount",
@@ -1586,6 +1655,8 @@ __all__ = [
     "cast_Char",
     "cast_Double",
     "cast_Float",
+    "cast_Half",
+    "cast_Int",
     "cast_Long",
     "cast_Short",
     "cat",
@@ -1618,6 +1689,7 @@ __all__ = [
     "column_stack",
     "column_stack_out",
     "combinations",
+    "concat_and_cache_mla",
     "concatenate",
     "conj_physical",
     "constant_pad_nd",
@@ -1625,6 +1697,7 @@ __all__ = [
     "conv1d",
     "conv2d",
     "conv3d",
+    "convolution_overrideable_backward",
     "copy",
     "copy_",
     "copysign",
@@ -1641,29 +1714,37 @@ __all__ = [
     "cudnn_batch_norm_backward",
     "cudnn_convolution_add_relu",
     "cudnn_convolution_relu",
+    "cudnn_ctc_loss",
     "cummax",
     "cummin",
     "cumprod",
     "cumprod_",
     "cumsum",
+    "cumsum_backward",
     "cumsum_out",
     "cumulative_trapezoid",
+    "deg2rad_backward",
     "dequantize",
+    "dgeglu",
     "diag",
     "diag_embed",
+    "diag_embed_backward",
     "diagflat",
     "diagonal_backward",
     "diagonal_copy",
+    "diagonal_scatter_backward",
     "diff",
     "digamma_",
     "dist",
     "div_mode",
     "div_mode_",
     "dot",
+    "dreglu",
     "dropout",
     "dropout_",
     "dropout_backward",
     "dstack",
+    "dswiglu",
     "elu",
     "elu_",
     "elu_backward",
@@ -1738,6 +1819,7 @@ __all__ = [
     "frexp",
     "full",
     "full_like",
+    "fused_deepseek_v4_qnorm_rope_kv_rope_insert",
     "fused_moving_avg_obs_fake_quant",
     "gather",
     "gather_backward",
@@ -1745,8 +1827,10 @@ __all__ = [
     "gcd_out",
     "ge",
     "ge_scalar",
+    "geglu",
     "gelu",
     "gelu_",
+    "gelu_and_mul",
     "gelu_backward",
     "gemma_rms_norm",
     "ger",
@@ -1764,6 +1848,7 @@ __all__ = [
     "group_mm",
     "group_norm",
     "group_norm_backward",
+    "grouped_gemm_w8a8",
     "gt",
     "gt_scalar",
     "hadamard_transform",
@@ -1800,6 +1885,7 @@ __all__ = [
     "index_select",
     "infinitely_differentiable_gelu_backward",
     "inner",
+    "instance_norm",
     "int_mm",
     "int_mm_out",
     "int_repr",
@@ -1882,6 +1968,9 @@ __all__ = [
     "masked_scatter_",
     "masked_select",
     "masked_select_backward",
+    "matmul_bias_activation",
+    "matmuladd",
+    "matrix_H",
     "max",
     "max_dim",
     "max_pool2d_backward",
@@ -1954,6 +2043,7 @@ __all__ = [
     "ones",
     "ones_like",
     "or_tensor",
+    "outer",
     "pad",
     "pad_sequence",
     "pairwise_distance",
@@ -1993,6 +2083,7 @@ __all__ = [
     "reflection_pad2d_out",
     "reflection_pad3d_backward",
     "registered_wrappers",
+    "reglu",
     "relu",
     "relu6",
     "relu_",
@@ -2010,6 +2101,7 @@ __all__ = [
     "replication_pad2d_backward",
     "replication_pad2d_backward_grad_input",
     "replication_pad3d",
+    "reshape_and_cache_flash",
     "resolve_conj",
     "resolve_neg",
     "rms_norm",
@@ -2031,6 +2123,8 @@ __all__ = [
     "rsqrt_",
     "rsub_scalar",
     "rsub_tensor",
+    "rwkv_ka_fusion",
+    "rwkv_mm_sparsity",
     "scalar_tensor",
     "scaled_dot_product_attention",
     "scaled_dot_product_attention_backward",
@@ -2080,8 +2174,13 @@ __all__ = [
     "softshrink_out",
     "sort",
     "sort_stable",
+    "sparse_coo_tensor_unsafe",
+    "sparse_coo_tensor_with_dims_and_tensors",
+    "sparse_csr_prod",
     "sparse_csr_sum",
     "sparse_csr_sum_out",
+    "sparse_csr_tensor_unsafe",
+    "sparse_resize_and_clear_",
     "spdiags",
     "special_airy_ai",
     "special_airy_ai_out",
@@ -2157,6 +2256,7 @@ __all__ = [
     "square_out",
     "squeeze_copy",
     "stack",
+    "stage_deepseek_v4_mega_moe_inputs",
     "std",
     "sub",
     "sub_",
@@ -2165,6 +2265,7 @@ __all__ = [
     "sum_dim_out",
     "sum_out",
     "sum_to_size",
+    "swiglu",
     "t_copy",
     "t_copy_out",
     "tan",
@@ -2215,6 +2316,7 @@ __all__ = [
     "vector_norm",
     "vstack",
     "w8a8_block_fp8_matmul",
+    "weight_norm",
     "weight_norm_differentiable_backward",
     "weight_norm_interface",
     "weight_norm_interface_backward",
