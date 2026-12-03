@@ -22,7 +22,8 @@ def reduce_kernel(
     # Triton's tree reduction within each row.
     rows = tl.program_id(0) * BLOCK_ROWS + tl.arange(0, BLOCK_ROWS)
     cols = tl.arange(0, BLOCK_COLS)
-    values = tl.load(input_ptr + rows[:, None] * STRIDE_ROW + cols[None, :])
+    row_offsets = rows.to(tl.int64) * STRIDE_ROW
+    values = tl.load(input_ptr + row_offsets[:, None] + cols[None, :])
     totals = tl.sum(values, axis=1)
     tl.store(output_ptr + rows, totals)
 
@@ -39,8 +40,9 @@ def reduce_tail_kernel(
     rows = tl.program_id(0) * BLOCK_ROWS + tl.arange(0, BLOCK_ROWS)
     cols = tl.arange(0, BLOCK_COLS)
     row_mask = rows < N_ROWS
+    row_offsets = rows.to(tl.int64) * STRIDE_ROW
     values = tl.load(
-        input_ptr + rows[:, None] * STRIDE_ROW + cols[None, :],
+        input_ptr + row_offsets[:, None] + cols[None, :],
         mask=row_mask[:, None],
         other=0.0,
     )
@@ -95,5 +97,6 @@ def bench_reduce(rows, cols):
 
 if __name__ == "__main__":
     benchmark.select_cpu_backend()
-    for rows, cols in [(16 * 16, 16 * 16), (32 * 16, 32 * 16), (64 * 16, 64 * 16)]:
+    # Contiguous FP32 inputs of 36, 40, and 48 GiB, respectively.
+    for rows, cols in [(36 * 2**20, 256), (20 * 2**20, 512), (12 * 2**20, 1024)]:
         bench_reduce(rows, cols)

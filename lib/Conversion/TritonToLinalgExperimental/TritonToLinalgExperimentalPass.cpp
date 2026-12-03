@@ -762,6 +762,87 @@ static void normalizeContractBuffers(ModuleOp module) {
   }
 }
 
+// TritonArithToLinalg transposes axis-1 reductions so that dimension zero
+// is reduced. Recover the contiguous source when reassociation is permitted.
+static void vectorizeContiguousRowSum(linalg::ReduceOp reduce,
+                                      int64_t vectorWidth) {
+  if (!reduce.hasPureTensorSemantics() || reduce.getInputs().size() != 1 ||
+      reduce.getInits().size() != 1 ||
+      reduce.getDimensions() != ArrayRef<int64_t>{0})
+    return;
+  auto transpose = reduce.getInputs()[0].getDefiningOp<linalg::TransposeOp>();
+  if (!transpose || transpose.getPermutation() != ArrayRef<int64_t>{1, 0})
+    return;
+  Value source = transpose.getInput();
+  auto toTensor = source.getDefiningOp<bufferization::ToTensorOp>();
+  if (!toTensor)
+    return;
+  auto type = dyn_cast<MemRefType>(toTensor.getBuffer().getType());
+  SmallVector<int64_t> strides;
+  int64_t offset;
+  if (!type || !type.hasStaticShape() || !type.getElementType().isF32() ||
+      type.getDimSize(1) < 1 ||
+      failed(type.getStridesAndOffset(strides, offset)) || strides[1] != 1)
+    return;
+
+  Block &body = reduce.getCombiner().front();
+  auto add = dyn_cast<arith::AddFOp>(body.front());
+  if (!add || add.getRoundingmode() ||
+      !llvm::hasSingleElement(body.without_terminator()) ||
+      body.getTerminator()->getOperand(0) != add.getResult() ||
+      !((add.getLhs() == body.getArgument(0) &&
+         add.getRhs() == body.getArgument(1)) ||
+        (add.getLhs() == body.getArgument(1) &&
+         add.getRhs() == body.getArgument(0))))
+    return;
+
+  OpBuilder builder(reduce);
+  Location loc = reduce.getLoc();
+  int64_t columns = type.getDimSize(1);
+  int64_t width = std::min(columns, vectorWidth);
+  auto vectorType = VectorType::get({width}, type.getElementType());
+  auto flags = arith::FastMathFlags::reassoc;
+  Value zero = arith::ConstantIndexOp::create(builder, loc, 0);
+  Value one = arith::ConstantIndexOp::create(builder, loc, 1);
+  Value rows = arith::ConstantIndexOp::create(builder, loc, type.getDimSize(0));
+  Value end = arith::ConstantIndexOp::create(builder, loc, columns);
+  Value step = arith::ConstantIndexOp::create(builder, loc, width);
+  Value padding =
+      arith::ConstantOp::create(builder, loc, builder.getF32FloatAttr(-0.0));
+  auto rowLoop =
+      scf::ForOp::create(builder, loc, zero, rows, one, reduce.getInits());
+  builder.setInsertionPointToStart(rowLoop.getBody());
+  Value row = rowLoop.getInductionVar();
+  auto read = [&](Value column, bool inBounds) -> Value {
+    return vector::TransferReadOp::create(builder, loc, vectorType, source,
+                                          ValueRange{row, column}, padding,
+                                          ArrayRef<bool>{inBounds});
+  };
+  Value lanes = read(zero, true);
+  if (columns > width) {
+    auto chunks =
+        scf::ForOp::create(builder, loc, step, end, step, ValueRange{lanes});
+    builder.setInsertionPointToStart(chunks.getBody());
+    Value next = read(chunks.getInductionVar(), columns % width == 0);
+    Value sum = arith::AddFOp::create(
+        builder, loc, chunks.getRegionIterArgs()[0], next, flags);
+    scf::YieldOp::create(builder, loc, sum);
+    lanes = chunks.getResult(0);
+    builder.setInsertionPointAfter(chunks);
+  }
+  Value result = rowLoop.getRegionIterArgs()[0];
+  Value init = tensor::ExtractOp::create(builder, loc, result, ValueRange{row});
+  Value sum = vector::ReductionOp::create(
+      builder, loc, vector::CombiningKind::ADD, lanes, init, flags);
+  Value updated =
+      tensor::InsertOp::create(builder, loc, sum, result, ValueRange{row});
+  scf::YieldOp::create(builder, loc, updated);
+  reduce->replaceAllUsesWith(rowLoop);
+  reduce.erase();
+  if (transpose->use_empty())
+    transpose.erase();
+}
+
 class TritonToLinalgExperimentalPass
     : public ::impl::TritonToLinalgExperimentalBase<
           TritonToLinalgExperimentalPass> {
@@ -786,6 +867,10 @@ public:
 
   void runOnOperation() override {
     ModuleOp module = getOperation();
+    if (rowSumVectorWidth <= 0) {
+      module.emitError("row-sum-vector-width must be positive");
+      return signalPassFailure();
+    }
     TritonLoweringConfig config{emitContract};
     if (emitContract &&
         failed(mlir::triton::contract::checkKernelContractVersions(module)))
@@ -885,8 +970,13 @@ public:
       pm.addPass(createCollapseShapePass());
     if (failed(runPipeline(pm, module)))
       return signalPassFailure();
-    if (!emitContract)
+    if (!emitContract) {
+      if (reassociateContiguousRowSums)
+        module.walk([&](linalg::ReduceOp reduce) {
+          vectorizeContiguousRowSum(reduce, rowSumVectorWidth);
+        });
       return;
+    }
 
     if (failed(specializeContractTiles(module)) ||
         failed(fuseIntegerTensorAccumulators(module)))

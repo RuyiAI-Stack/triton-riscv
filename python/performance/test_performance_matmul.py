@@ -178,4 +178,5 @@ def bench_matmul(M, N, K):
 
 if __name__ == "__main__":
     benchmark.select_cpu_backend()
-    bench_matmul(512, 512, 512)
+    for M, N, K in [(1024, 1024, 1024), (2048, 2048, 2048), (4096, 4096, 4096)]:
+        bench_matmul(M, N, K)

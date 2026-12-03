@@ -1537,7 +1537,8 @@ private:
       if (lhs.getType() != accType)
         lhs = arith::ExtFOp::create(b, loc, accType, lhs,
                                     arith::FastMathFlagsAttr());
-      return arith::AddFOp::create(b, loc, lhs, rhs, addf.getFastmathAttr());
+      return arith::AddFOp::create(b, loc, lhs, rhs, addf.getFastmath(),
+                                   addf.getRoundingmodeAttr());
     }
     if (auto mulf = dyn_cast<arith::MulFOp>(redOp)) {
       if (lhs.getType() != accType)
