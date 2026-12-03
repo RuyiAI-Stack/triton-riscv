@@ -57,6 +57,15 @@ def test_special_psi_special_values():
     assert bool(tri[2:4].isnan().all())
 
 
+def test_special_psi_signed_zero():
+    # psi(+0) and psi(-0) differ: the pole sign comes from -1/x.
+    x = torch.tensor([0.0, -0.0])
+    ref = torch.special.psi(x)
+    tri = special_psi(x)
+    torch.testing.assert_close(tri, ref, rtol=0, atol=0)
+    assert tri[0].item() == float("-inf") and tri[1].item() == float("inf")
+
+
 def test_special_psi_out_variant():
     x = torch.rand(256, dtype=torch.float32) * 10.0 + 0.1
     out = torch.empty_like(x)

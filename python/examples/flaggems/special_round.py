@@ -22,6 +22,7 @@ def _special_round_kernel(x_ptr, out_ptr, n_elements, scale, BLOCK_SIZE: tl.cons
     odd = (f - 2.0 * tl.floor(f * 0.5)) > 0.5
     r = tl.where(d > 0.5, f + 1.0, tl.where(d < 0.5, f, tl.where(odd, f + 1.0, f)))
     res = r / scale
+    res = tl.where((res == 0.0) & (xs < 0.0), -0.0, res)
 
     tl.store(out_ptr + offsets, res.to(out_ptr.dtype.element_ty), mask=mask)
 

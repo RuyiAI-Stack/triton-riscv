@@ -8,7 +8,7 @@ import triton.language as tl
 # Lanczos lgamma from the gammaln port.  Convergence loops run a fixed
 # 200 iterations with an early-convergence mask (Triton has no early
 # return).  Boundary contract (probed on torch CPU): P(a, 0) = 0,
-# P(a, inf) = 1, P(a < 0, x) = nan, P(a, nan) = nan.
+# P(a, inf) = 1, P(a < 0, x) = nan, P(a, x < 0) = nan, P(a, nan) = nan.
 
 
 @triton.jit
@@ -72,6 +72,7 @@ def special_gammainc_func(a_ptr, x_ptr, out_ptr, n_elements, BLOCK_SIZE: tl.cons
     res = tl.where(x == 0.0, 0.0, res)
     res = tl.where(x == float("inf"), 1.0, res)
     res = tl.where(a <= 0.0, float("nan"), res)
+    res = tl.where(x < 0.0, float("nan"), res)
     res = tl.where(x != x, x, res)
     res = tl.where(a != a, a, res)
 

@@ -27,6 +27,7 @@ from ._ctc_loss import _ctc_loss
 from ._ctc_loss_backward import _ctc_loss_backward
 from ._cummin_helper import _cummin_helper
 from ._dyn_quant_matmul_4bit import _dyn_quant_matmul_4bit
+from ._euclidean_dist import _euclidean_dist
 from ._fake_quantize_learnable_per_channel_affine import (
     _fake_quantize_learnable_per_channel_affine,
 )
@@ -237,6 +238,7 @@ from .addcmul import addcmul, addcmul_out
 from .addmm import addmm, addmm_dtype, addmm_dtype_out, addmm_out
 from .addmv import addmv, addmv_out
 from .addr import addr
+from .affine_grid_generator import affine_grid_generator
 from .alias import alias, alias_backward
 from .alias_copy import alias_copy, alias_copy_out
 from .all import all, all_dim, all_dims
@@ -347,6 +349,8 @@ from .conv1d import conv1d
 from .conv2d import conv2d
 from .conv3d import conv3d
 from .conv_depthwise2d import _conv_depthwise2d
+from .conv_transpose1d import conv_transpose1d
+from .conv_transpose2d import conv_transpose2d
 from .convolution_overrideable_backward import convolution_overrideable_backward
 from .copy import copy, copy_
 from .copysign import copysign, copysign_out
@@ -355,7 +359,9 @@ from .cos import cos, cos_
 from .cosh import cosh, cosh_, cosh_out
 from .count_nonzero import count_nonzero
 from .cov import cov
+from .ctc_loss import ctc_loss
 from .cudnn_batch_norm_backward import cudnn_batch_norm_backward
+from .cudnn_convolution import cudnn_convolution
 from .cudnn_convolution_add_relu import cudnn_convolution_add_relu
 from .cudnn_convolution_relu import cudnn_convolution_relu
 from .cudnn_ctc_loss import cudnn_ctc_loss
@@ -427,6 +433,7 @@ from .fake_quantize_per_tensor_affine_cachemask_backward import (
 from .feature_alpha_dropout import feature_alpha_dropout
 from .feature_alpha_dropout_ import feature_alpha_dropout_
 from .feature_dropout import feature_dropout, feature_dropout_
+from .fft import fft
 from .fill import (
     fill_scalar,
     fill_scalar_,
@@ -436,6 +443,7 @@ from .fill import (
     fill_tensor_out,
 )
 from .fill_diagonal_ import fill_diagonal_
+from .flash_api import mha_fwd
 from .flatten_dense_tensors import flatten_dense_tensors
 from .flip import flip
 from .fliplr import fliplr
@@ -444,6 +452,8 @@ from .floor_ import floor_
 from .fmin import fmin, fmin_out
 from .fmod import fmod_scalar, fmod_scalar_, fmod_tensor, fmod_tensor_
 from .fp8_matmul import fp8_matmul
+from .fp8_mqa_logits import fp8_mqa_logits
+from .fp8_paged_mqa_logits import fp8_paged_mqa_logits
 from .frexp import frexp
 from .full import full
 from .full_like import full_like
@@ -499,6 +509,7 @@ from .igammac import igammac, igammac_out
 from .igammac_ import igammac_
 from .index import index
 from .index_add import index_add, index_add_
+from .index_copy_ import index_copy
 from .index_put import (
     _index_put_impl_,
     index_put,
@@ -585,11 +596,13 @@ from .max_pool3d_with_indices import (
 )
 from .maximum import maximum
 from .mean import mean, mean_dim
+from .median import median, median_dim
 from .min import min, min_dim
 from .minimum import minimum
 from .mish_backward import mish_backward
 from .mixed_dtypes_linear import mixed_dtypes_linear
 from .mm import mm, mm_out
+from .mm_streamk import mm_streamk
 from .mode import mode
 from .mse_loss import mse_loss
 from .mse_loss_backward import mse_loss_backward
@@ -652,6 +665,7 @@ from .per_token_group_quant_fp8 import (
 from .permute_copy import permute_copy
 from .pixel_shuffle import pixel_shuffle
 from .pixel_unshuffle import pixel_unshuffle, pixel_unshuffle_out
+from .poisson import poisson
 from .poisson_nll_loss import poisson_nll_loss
 from .polar import polar
 from .polygamma import polygamma, polygamma_, polygamma_out
@@ -696,6 +710,7 @@ from .repeat_interleave import (
 )
 from .replication_pad1d import replication_pad1d, replication_pad1d_out
 from .replication_pad1d_backward import replication_pad1d_backward
+from .replication_pad2d import replication_pad2d, replication_pad2d_out
 from .replication_pad2d_backward import (
     replication_pad2d_backward,
     replication_pad2d_backward_grad_input,
@@ -1184,6 +1199,7 @@ from .nested_to_padded_tensor import nested_to_padded_tensor
 from .row_indices_copy import row_indices_copy
 from .scaled_grouped_mm import scaled_grouped_mm
 from .scaled_mm import scaled_mm, scaled_mm_out
+from .scatter_reduce import scatter_reduce
 from .smm import smm
 from .sparse_compressed_tensor import sparse_compressed_tensor
 from .sparse_coo_tensor import sparse_coo_tensor
@@ -1309,6 +1325,7 @@ from .ldexp_ import ldexp_
 from .not_equal import not_equal, not_equal_scalar
 from .or_tensor import or_tensor
 from .sspaddmm import sspaddmm, sspaddmm_out
+from .svd import svd
 from .tensordot import tensordot, tensordot_out
 from .transpose_copy import transpose_copy
 from .trilinear import _trilinear, _trilinear_out
@@ -1362,6 +1379,7 @@ __all__ = [
     "_cummin_helper",
     "_dim_arange",
     "_dyn_quant_matmul_4bit",
+    "_euclidean_dist",
     "_fake_quantize_learnable_per_channel_affine",
     "_fake_quantize_learnable_per_channel_affine_backward",
     "_fake_quantize_learnable_per_tensor_affine",
@@ -1546,6 +1564,7 @@ __all__ = [
     "addmv",
     "addmv_out",
     "addr",
+    "affine_grid_generator",
     "alias",
     "alias_backward",
     "alias_copy",
@@ -1697,6 +1716,8 @@ __all__ = [
     "conv1d",
     "conv2d",
     "conv3d",
+    "conv_transpose1d",
+    "conv_transpose2d",
     "convolution_overrideable_backward",
     "copy",
     "copy_",
@@ -1711,7 +1732,9 @@ __all__ = [
     "cosine_similarity",
     "count_nonzero",
     "cov",
+    "ctc_loss",
     "cudnn_batch_norm_backward",
+    "cudnn_convolution",
     "cudnn_convolution_add_relu",
     "cudnn_convolution_relu",
     "cudnn_ctc_loss",
@@ -1784,6 +1807,7 @@ __all__ = [
     "feature_alpha_dropout_",
     "feature_dropout",
     "feature_dropout_",
+    "fft",
     "fill_diagonal_",
     "fill_scalar",
     "fill_scalar_",
@@ -1816,6 +1840,8 @@ __all__ = [
     "fmod_tensor",
     "fmod_tensor_",
     "fp8_matmul",
+    "fp8_mqa_logits",
+    "fp8_paged_mqa_logits",
     "frexp",
     "full",
     "full_like",
@@ -1880,6 +1906,7 @@ __all__ = [
     "index",
     "index_add",
     "index_add_",
+    "index_copy",
     "index_put",
     "index_put_",
     "index_select",
@@ -1980,6 +2007,9 @@ __all__ = [
     "maximum",
     "mean",
     "mean_dim",
+    "median",
+    "median_dim",
+    "mha_fwd",
     "min",
     "min_dim",
     "minimum",
@@ -1987,6 +2017,7 @@ __all__ = [
     "mixed_dtypes_linear",
     "mm",
     "mm_out",
+    "mm_streamk",
     "mode",
     "mse_loss",
     "mse_loss_backward",
@@ -2549,6 +2580,7 @@ __all__ = [
     "msort",
     "nonzero_static",
     "normal_functional",
+    "poisson",
     "quantize_per_channel",
     "quantize_per_channel_out",
     "quantize_per_tensor",
@@ -2557,6 +2589,8 @@ __all__ = [
     "quantized_lstm",
     "randint",
     "randint_like",
+    "replication_pad2d",
+    "replication_pad2d_out",
     "rnn_relu",
     "rnn_relu_cell",
     "rnn_tanh",
@@ -2597,6 +2631,7 @@ __all__ = [
     "nested_to_padded_tensor",
     "row_indices_copy",
     "scaled_mm_out",
+    "scatter_reduce",
     "sparse_compressed_tensor",
     "sparse_coo_tensor",
     "sparse_csc_tensor",
@@ -2642,6 +2677,7 @@ __all__ = [
     "sparse_bsc_tensor_unsafe",
     "sparse_bsr_tensor_unsafe",
     "sparse_csc_tensor_unsafe",
+    "svd",
     "tensordot_out",
     "to_sparse_semi_structured",
     "acosh",

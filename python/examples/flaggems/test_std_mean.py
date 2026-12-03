@@ -42,6 +42,23 @@ def test_std_mean_correction(correction):
     torch.testing.assert_close(tri_mean, ref_mean, rtol=1e-4, atol=1e-4)
 
 
+def test_std_mean_correction_ge_n_clamps_the_denominator():
+    # torch clamps the dof denominator at zero: a nonzero spread gives inf and
+    # a zero spread gives nan, so forcing nan for every correction >= N is wrong.
+    x = torch.tensor([[1.0, 2.0]])
+    for correction in (2, 3, 5):
+        ref_std, ref_mean = torch.std_mean(x, dim=1, correction=correction)
+        tri_std, tri_mean = std_mean(x, dim=1, correction=correction)
+        torch.testing.assert_close(tri_std, ref_std, equal_nan=True)
+        torch.testing.assert_close(tri_mean, ref_mean)
+        assert bool(torch.isinf(tri_std).all())
+
+    zero_var = torch.tensor([[1.0, 1.0]])
+    ref0_std, _ = torch.std_mean(zero_var, dim=1, correction=2)
+    tri0_std, _ = std_mean(zero_var, dim=1, correction=2)
+    assert bool(torch.isnan(tri0_std).all()) and bool(torch.isnan(ref0_std).all())
+
+
 def test_std_mean_keepdim():
     torch.manual_seed(0)
     x = torch.randn(16, 256, device="cpu", dtype=torch.float32) * 3.0

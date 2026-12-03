@@ -73,3 +73,14 @@ def test_special_gammainc_triton_path(monkeypatch):
     out = mod.special_gammainc(a, x)
     assert len(launches) >= 1, "special_gammainc must launch the Triton kernel"
     torch.testing.assert_close(out, torch.special.gammainc(a, x), rtol=1e-5, atol=1e-7)
+
+
+def test_special_gammainc_negative_x_is_nan():
+    # x < 0 is outside the regularized lower incomplete gamma domain; without
+    # the guard the power series evaluates a spurious finite value.
+    a = torch.tensor([1.0, 2.0, 0.5])
+    x = torch.tensor([-1.0, -0.5, float("-inf")])
+    ref = torch.special.gammainc(a, x)
+    tri = special_gammainc(a, x)
+    assert bool(torch.isnan(ref).all())
+    assert bool(torch.isnan(tri).all())

@@ -76,3 +76,15 @@ def test_special_logsumexp_triton_path(monkeypatch):
     out = mod.special_logsumexp(x, 1)
     assert len(launches) >= 1, "special_logsumexp must launch a Triton kernel"
     torch.testing.assert_close(out, torch.logsumexp(x, dim=1), rtol=1e-6, atol=1e-6)
+
+
+@pytest.mark.parametrize("dim", [0, 1])
+def test_special_logsumexp_keepdim_false_restores_dim_order(dim):
+    # With keepdim=False the reduced axis is gone, so the moved-to-last axis
+    # is already back in place; moving it again reverses the trailing dims.
+    torch.manual_seed(0)
+    x = torch.randn(2, 3, 4, dtype=torch.float32)
+    ref = torch.logsumexp(x, dim=dim, keepdim=False)
+    tri = special_logsumexp(x, dim, keepdim=False)
+    assert tri.shape == ref.shape
+    torch.testing.assert_close(tri, ref, rtol=1e-6, atol=1e-6)
