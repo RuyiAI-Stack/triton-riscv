@@ -103,6 +103,9 @@ cleanup() {
     if [ -e "${CONTAINER_TRITON_DIR}/build" ]; then
         chown -R "${HOST_UID}:${HOST_GID}" "${CONTAINER_TRITON_DIR}/build"
     fi
+    if [ -e "${CONTAINER_PLUGIN_DIR}/backend/bin" ]; then
+        chown -R "${HOST_UID}:${HOST_GID}" "${CONTAINER_PLUGIN_DIR}/backend/bin"
+    fi
     exit "${status}"
 }
 trap cleanup EXIT INT TERM
@@ -178,6 +181,8 @@ rm -rf "${CONTAINER_TRITON_DIR}/build"
 "${CONTAINER_PLUGIN_DIR}/scripts/setup.sh"
 
 "${CONTAINER_PLUGIN_DIR}/scripts/build.sh"
+
+bash "${CONTAINER_PLUGIN_DIR}/scripts/stage-wheel-launcher.sh" "${CONTAINER_PLUGIN_DIR}/backend/bin"
 
 # The wheel cannot hold symlinks, so materialise the LLVM tools before packaging.
 for tool in opt mlir-translate buddy-llc llvm-objdump llvm-readobj buddy-opt buddy-translate; do
