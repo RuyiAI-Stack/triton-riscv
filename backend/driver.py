@@ -930,6 +930,8 @@ def _do_bench_cpu(
 
 
 class CPUDriver(DriverBase):
+    deprecated_selectors = ("triton_shared",)
+
     def __init__(self):
         super().__init__()
         self.utils = CPUUtils()
@@ -942,7 +944,10 @@ class CPUDriver(DriverBase):
         # active driver when no GPU backend is present. That keeps
         # `triton.runtime.driver` selection unambiguous on GPU machines while
         # still making ``pip install triton-riscv`` usable on CPU-only hosts.
-        if os.environ.get("TRITON_DEFAULT_BACKEND") == "triton_shared":
+        selected = os.environ.get("TRITON_DEFAULT_BACKEND")
+        if selected == __package__.rsplit(".", 1)[-1]:
+            return True
+        if selected in CPUDriver.deprecated_selectors and selected not in triton.backends.backends:
             return True
         try:
             import torch
