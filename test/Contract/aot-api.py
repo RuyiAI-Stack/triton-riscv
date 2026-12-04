@@ -26,8 +26,8 @@ import triton
 import triton.language as tl
 from triton.backends import _find_concrete_subclasses, backends
 from triton.backends.compiler import BaseBackend, GPUTarget
-from triton.backends.triton_shared import compiler
-from triton.backends.triton_shared.contract import (
+from triton.backends.riscv import compiler
+from triton.backends.riscv.contract import (
     BoscameOptions,
     export_contract,
 )
