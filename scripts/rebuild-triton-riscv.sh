@@ -54,7 +54,7 @@ cd "${TRITON_DIR}"
 
 # setuptools/wheel may reuse stale Python staging directories under build/.
 # If an earlier build accidentally staged experiment dumps under
-# triton/backends/triton_shared, bdist_wheel will copy them into the new wheel
+# triton/backends/riscv, bdist_wheel will copy them into the new wheel
 # even after the source backend no longer contains those files.
 if [[ -d build ]]; then
   find build -maxdepth 1 -type d \( -name 'lib.*' -o -name 'bdist.*' \) -print -exec rm -rf {} +
@@ -67,7 +67,7 @@ import pathlib
 import shutil
 import sys
 
-import triton.backends.triton_shared.compiler as compiler
+import triton.backends.riscv.compiler as compiler
 
 repo_root = pathlib.Path(sys.argv[1]).resolve()
 src_dir = repo_root / "backend"
@@ -89,7 +89,7 @@ if pycache.is_dir():
         for pyc in pycache.glob(pattern):
             pyc.unlink()
 
-print(f"Synced triton_shared backend Python files to {dst_dir}")
+print(f"Synced riscv backend Python files to {dst_dir}")
 PY
 
 if [[ -z "${BUILD_DIR:-}" ]]; then
@@ -98,7 +98,7 @@ if [[ -z "${BUILD_DIR:-}" ]]; then
   BUILD_DIR="$(PYTHONPATH="${TRITON_DIR}/python" "${TRITON_VENV}/bin/python" -c 'from build_helpers import get_cmake_dir; print(get_cmake_dir())')"
   export BUILD_DIR
 fi
-export TRITON_SHARED_OPT_PATH="${BUILD_DIR}/third_party/triton_shared/tools/triton-shared-opt/triton-shared-opt"
+export TRITON_SHARED_OPT_PATH="${BUILD_DIR}/third_party/riscv/tools/triton-shared-opt/triton-shared-opt"
 
 if [[ -z "${BUILD_DIR:-}" || ! -d "${BUILD_DIR}" ]]; then
   echo "Unable to locate Triton build directory under ${TRITON_DIR}/build" >&2
@@ -110,7 +110,7 @@ if [[ ! -x "${TRITON_SHARED_OPT_PATH:-}" ]]; then
   exit 1
 fi
 
-"${TRITON_VENV}/bin/python" -c "import triton; import triton.backends.triton_shared.compiler as c; print(triton.__version__); print(c.__file__)"
+"${TRITON_VENV}/bin/python" -c "import triton; import triton.backends.riscv.compiler as c; print(triton.__version__); print(c.__file__)"
 "${TRITON_SHARED_OPT_PATH}" --version
 
 unset _cached_build_root

@@ -940,15 +940,24 @@ class CPUDriver(DriverBase):
 
     @staticmethod
     def is_active():
-        # This backend has no dedicated device, so it must only claim to be the
-        # active driver when no GPU backend is present. That keeps
-        # `triton.runtime.driver` selection unambiguous on GPU machines while
-        # still making ``pip install triton-riscv`` usable on CPU-only hosts.
+        # An explicit selector precedes host and peer probes. In automatic
+        # mode only RISC-V hosts qualify; an active generic CPU driver or
+        # an available CUDA/ROCm device takes precedence.
+        from triton.backends import backends
+        from .target import RISCV_TARGET
+
         selected = os.environ.get("TRITON_DEFAULT_BACKEND")
-        if selected == __package__.rsplit(".", 1)[-1]:
+        # Direct is_active() callers (e.g. unit tests or Inductor probes) can
+        # run without _create_driver() rewriting TRITON_DEFAULT_BACKEND.
+        if selected == RISCV_TARGET or (
+            selected in CPUDriver.deprecated_selectors and selected not in backends
+        ):
             return True
-        if selected in CPUDriver.deprecated_selectors and selected not in triton.backends.backends:
-            return True
+        if not platform.machine().lower().startswith("riscv"):
+            return False
+        probe = getattr(getattr(backends.get("cpu"), "driver", None), "is_active", None)
+        if callable(probe) and probe():
+            return False
         try:
             import torch
         except ImportError:

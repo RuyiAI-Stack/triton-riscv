@@ -72,7 +72,7 @@ work.mkdir(parents=True, exist_ok=True)
 target = GPUTarget("boscame", "generic", 1)
 source = ASTSource(copy_kernel, {"X": "*fp32", "Y": "*fp32"}, {})
 assert _find_concrete_subclasses(compiler, BaseBackend) is compiler.CPUBackend
-assert backends["triton_shared"].compiler is compiler.CPUBackend
+assert backends["riscv"].compiler is compiler.CPUBackend
 assert type(make_backend(target)) is compiler.CPUBackend
 for name in ("cpu", "cuda", "hip", "unknown"):
     assert not compiler.CPUBackend.supports_target(GPUTarget(name, "generic", 0))

@@ -203,10 +203,10 @@ cd "${CONTAINER_TRITON_DIR}"
 strip --strip-all \
     "${CONTAINER_TRITON_DIR}"/python/triton/_C/libtriton.so \
     "${CONTAINER_TRITON_DIR}"/build/lib.*/triton/_C/libtriton.so \
-    "${CONTAINER_TRITON_DIR}"/build/lib.*/triton/backends/triton_shared/bin/triton-shared-opt
+    "${CONTAINER_TRITON_DIR}"/build/lib.*/triton/backends/riscv/bin/triton-shared-opt
 
 # The wheel carries Triton, the plugin built into libtriton.so, and the backend
-# under triton/backends/triton_shared -- all of it from the tree build.sh just
+# under triton/backends/riscv -- all of it from the tree build.sh just
 # populated, so nothing is rebuilt here.
 rm -rf "${CONTAINER_OUTPUT_DIR}"
 mkdir -p "${CONTAINER_OUTPUT_DIR}"
