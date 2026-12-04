@@ -74,7 +74,9 @@ source = ASTSource(copy_kernel, {"X": "*fp32", "Y": "*fp32"}, {})
 assert _find_concrete_subclasses(compiler, BaseBackend) is compiler.CPUBackend
 assert backends["triton_shared"].compiler is compiler.CPUBackend
 assert type(make_backend(target)) is compiler.CPUBackend
-cpu = make_backend(GPUTarget("cpu", "generic", 0))
+for name in ("cpu", "cuda", "hip", "unknown"):
+    assert not compiler.CPUBackend.supports_target(GPUTarget(name, "generic", 0))
+cpu = make_backend(GPUTarget("riscv", "generic", 0))
 assert cpu._aot is None
 assert cpu.parse_options({}).enable_fp_fusion is False
 assert not issubclass(type(make_backend(target)._aot), BaseBackend)
@@ -115,7 +117,7 @@ for invalid in (
     reject(lambda invalid=invalid: make_backend(invalid), "requires GPUTarget")
 reject(
     lambda: export_contract(
-        source, target=GPUTarget("cpu", "generic", 0), launch_grid=(1, 1, 1)
+        source, target=GPUTarget("riscv", "generic", 0), launch_grid=(1, 1, 1)
     ),
     "requires the boscame",
 )

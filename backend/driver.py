@@ -14,7 +14,7 @@ from time import perf_counter_ns
 
 from triton.runtime.cache import get_cache_manager
 from triton.backends.driver import DriverBase
-from triton.backends.compiler import GPUTarget
+from .target import host_target
 from .paths import _get_llvm_bin_path
 
 
@@ -962,6 +962,7 @@ class CPUDriver(DriverBase):
         return _do_bench_cpu
 
     def get_device_capability(self):
+        # PyTorch capabilities and device handles describe CPU tensors.
         return ("cpu", 0)
 
     def get_current_stream(self, device):
@@ -977,7 +978,7 @@ class CPUDriver(DriverBase):
         return
 
     def get_current_target(self):
-        return GPUTarget("cpu", 0, 0)
+        return host_target()
 
     def get_active_torch_device(self):
         import torch
