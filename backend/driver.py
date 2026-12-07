@@ -21,9 +21,11 @@ from .paths import _get_llvm_bin_path
 def _get_sanitizer_type():
     # returns "" if not set
     # throws error if set to something other than "asan" or "tsan"
-    sanitizer_type = os.getenv("TRITON_SHARED_SANITIZER_TYPE", "")
+    # os.environ.get is called directly (not os.getenv) because this runs on
+    # every launch: os.getenv only adds a Python wrapper around it.
+    sanitizer_type = os.environ.get("TRITON_SHARED_SANITIZER_TYPE", "")
 
-    if sanitizer_type != "" and sanitizer_type != "asan" and sanitizer_type != "tsan":
+    if sanitizer_type not in ("", "asan", "tsan"):
         # throw error
         raise Exception(f"TRITON_SHARED_SANITIZER_TYPE {sanitizer_type} is invalid.")
 
@@ -40,7 +42,7 @@ def _sanitizer_available(sanitizer_type):
 
 
 def _get_openmp_num_threads() -> int:
-    value = os.getenv("TRITON_RISCV_OPENMP_THREADS", "0")
+    value = os.environ.get("TRITON_RISCV_OPENMP_THREADS", "0")
     if value == "":
         return 0
     try:
@@ -103,8 +105,13 @@ _OMP_PARALLEL_FOR = "#pragma omp parallel for collapse(3)"
 _LAUNCHER_CACHE_VERSION = b"triton_shared_launcher_v4"
 
 
+# The OS cannot change during the process; platform.system() would otherwise
+# run its (cached) uname lookup on every launch.
+_IS_WINDOWS = platform.system() == "Windows"
+
+
 def _get_ordinary_openmp_config(sanitizer_type):
-    if platform.system() == "Windows" or sanitizer_type != "":
+    if _IS_WINDOWS or sanitizer_type != "":
         return None, False
 
     omp_num_threads = os.environ.get("OMP_NUM_THREADS")
@@ -462,13 +469,16 @@ def compile_module(launcher_src, kernel_placeholder_name):
         omp_num_threads, ordinary_openmp_enabled = _get_ordinary_openmp_config(
             sanitizer_type
         )
-        custom_openmp_enabled = _openmp_enabled()
+        # TRITON_RISCV_OPENMP_THREADS is read once per call: the thread count
+        # feeds both the custom-OpenMP decision and the loaded_kernels key.
+        custom_omp_num_threads = _get_openmp_num_threads()
+        custom_openmp_enabled = custom_omp_num_threads > 1
         kernel_key = (
             kernel_name,
             kernel_obj,
             sanitizer_type,
             omp_num_threads,
-            _get_openmp_num_threads(),
+            custom_omp_num_threads,
         )
         launch_fn = loaded_kernels.get(kernel_key)
         if launch_fn is not None:
