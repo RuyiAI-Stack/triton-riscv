@@ -88,11 +88,18 @@ def _append_vector_math_link_args(subprocess_args):
     return subprocess_args
 
 
+# Serialize the exact (1,1,1) grid so a singleton launch does not pay the
+# OpenMP team fork/join floor for a one-iteration loop. Per-axis equality
+# conjunction instead of a gridX*gridY*gridZ product: the product of three
+# 32-bit grid axes overflows int for large grids and can misclassify them.
+_GRID_NOT_SINGLETON = "gridX != 1 || gridY != 1 || gridZ != 1"
+
+
 def _grid_parallel_pragma() -> str:
     if _openmp_enabled():
         return (
             "#pragma omp parallel for collapse(3) num_threads("
-            f"{_get_openmp_num_threads()})"
+            f"{_get_openmp_num_threads()}) if({_GRID_NOT_SINGLETON})"
         )
     if _get_sanitizer_type() == "tsan":
         return "#pragma omp parallel for collapse(3)"
@@ -102,6 +109,9 @@ def _grid_parallel_pragma() -> str:
 # -------------------- Launcher ----------------------------
 _OMP_PARALLEL_FOR_PLACEHOLDER = "__TRITON_SHARED_OMP_PARALLEL_FOR__"
 _OMP_PARALLEL_FOR = "#pragma omp parallel for collapse(3)"
+_OMP_PARALLEL_FOR_NOT_SINGLETON = (
+    f"#pragma omp parallel for collapse(3) if({_GRID_NOT_SINGLETON})"
+)
 _LAUNCHER_CACHE_VERSION = b"triton_shared_launcher_v4"
 
 
@@ -494,8 +504,13 @@ def compile_module(launcher_src, kernel_placeholder_name):
             )
         if custom_openmp_enabled:
             parallel_pragma = _grid_parallel_pragma()
-        elif sanitizer_type == "tsan" or ordinary_openmp_enabled:
+        elif sanitizer_type == "tsan":
+            # Sanitizer builds keep the baseline pragma: the TSan path is a
+            # correctness tool and stays byte-identical to the unpatched
+            # launcher.
             parallel_pragma = _OMP_PARALLEL_FOR
+        elif ordinary_openmp_enabled:
+            parallel_pragma = _OMP_PARALLEL_FOR_NOT_SINGLETON
         else:
             parallel_pragma = ""
         src = _finalize_launcher_src(launcher_src, parallel_pragma)
