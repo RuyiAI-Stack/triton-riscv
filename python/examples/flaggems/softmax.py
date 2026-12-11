@@ -287,7 +287,7 @@ def softmax_out(self, dim, half_to_float=False, *, out):
 
     if K > 1:
         TILE_N = 128
-        TILE_K = min(K, 128)
+        TILE_K = min(triton.next_power_of_2(K), 128)
         grid = (M, triton.cdiv(K, TILE_K))
         softmax_kernel_non_inner[grid](
             out,
@@ -297,7 +297,7 @@ def softmax_out(self, dim, half_to_float=False, *, out):
             K,
             TILE_N=TILE_N,
             TILE_K=TILE_K,
-            ONE_TILE_PER_CTA=True,
+            ONE_TILE_PER_CTA=TILE_N >= N,
         )
     else:
         TILE_N = triton.next_power_of_2(N)
@@ -305,7 +305,7 @@ def softmax_out(self, dim, half_to_float=False, *, out):
             TILE_N = 8192
         grid = (M,)
         softmax_kernel_inner[grid](
-            out, self, M, N, TILE_N=TILE_N, ONE_TILE_PER_CTA=True
+            out, self, M, N, TILE_N=TILE_N, ONE_TILE_PER_CTA=TILE_N >= N
         )
     return out
 
@@ -343,7 +343,7 @@ def softmax_backward_out(grad_output, output, dim, input_dtype, *, grad_input):
 
     if K > 1:
         TILE_N = 128
-        TILE_K = min(K, 128)
+        TILE_K = min(triton.next_power_of_2(K), 128)
         grid = (M, triton.cdiv(K, TILE_K))
         softmax_backward_kernel_non_inner[grid](
             output,
@@ -354,7 +354,7 @@ def softmax_backward_out(grad_output, output, dim, input_dtype, *, grad_input):
             K,
             TILE_N=TILE_N,
             TILE_K=TILE_K,
-            ONE_TILE_PER_CTA=True,
+            ONE_TILE_PER_CTA=TILE_N >= N,
         )
     else:
         TILE_M = min(M, 32)
@@ -370,7 +370,7 @@ def softmax_backward_out(grad_output, output, dim, input_dtype, *, grad_input):
             N,
             TILE_M=TILE_M,
             TILE_N=TILE_N,
-            ONE_TILE_PER_CTA=True,
+            ONE_TILE_PER_CTA=TILE_N >= N,
         )
     return grad_input
 
