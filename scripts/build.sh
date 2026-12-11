@@ -32,8 +32,11 @@ if [ -f "${llvm_cmake}/LLVMConfig.cmake" ]; then
     # Keep the output out of the log, but show it when the build fails: cmake only
     # reports the first missing symbol otherwise.
     codegen_log="${amd_codegen_dir}/build.log"
-    # -j2 on purpose: with the full job count these template-heavy files push the
-    # riscv64 runners into an internal compiler error (GCC OOMs).
+    # -j2 on purpose: these are the template-heaviest files in the build, and on
+    # riscv64 running them the full job count at once is what made the older GCC
+    # (an ICE and a SIGSEGV in cc1plus, not an OOM: the crash follows the
+    # randomized memory layout) take the build down. scripts/release.sh selects
+    # a newer GCC for the wheel; this keeps the peak memory down regardless.
     if ! cmake --build "${amd_codegen_dir}/build" --target triton_amd_codegen -j 2 >"${codegen_log}" 2>&1; then
         tail -40 "${codegen_log}" >&2
         exit 1
