@@ -83,6 +83,30 @@ def test_softmax_backward_out(size):
 LARGE_N_SIZES = [8191, 8192, 8193, 12289, 16385]
 
 
+@pytest.mark.parametrize("shape,dim", [((1, 8193), -1), ((129, 2), 0)])
+def test_softmax_multitile_float64(shape, dim):
+    x = torch.linspace(-3.0, 7.0, shape[0] * shape[1], dtype=torch.float64).reshape(
+        shape
+    )
+    actual = softmax(x, dim=dim)
+    torch.testing.assert_close(actual, torch.softmax(x, dim=dim), rtol=1e-6, atol=1e-8)
+
+
+@pytest.mark.parametrize("shape,dim,tile", [((1, 8193), -1, 8192), ((129, 2), 0, 128)])
+@pytest.mark.parametrize("position", ["first", "tail"])
+def test_softmax_multitile_input_nan_propagates(shape, dim, tile, position):
+    x = torch.zeros(shape, dtype=torch.float32)
+    index = 0 if position == "first" else tile
+    if dim == -1:
+        x[0, index] = float("nan")
+    else:
+        x[index, 0] = float("nan")
+    actual = softmax(x, dim=dim)
+    torch.testing.assert_close(
+        actual, torch.softmax(x, dim=dim), rtol=1e-4, atol=1e-4, equal_nan=True
+    )
+
+
 @pytest.mark.parametrize("N", LARGE_N_SIZES)
 def test_softmax_large_n(N):
     torch.manual_seed(0)

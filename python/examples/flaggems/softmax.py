@@ -44,15 +44,20 @@ def softmax_kernel_non_inner(
         output_ptrs = output_ptr + offset
         tl.store(output_ptrs, out, mask=mask)
     else:
-        m = tl.full([TILE_N, TILE_K], value=float("-inf"), dtype=tl.float32)
-        z = tl.full([TILE_N, TILE_K], value=0.0, dtype=tl.float32)
+        acc_dtype: tl.constexpr = (
+            tl.float64 if input_ptr.dtype.element_ty == tl.float64 else tl.float32
+        )
+        m = tl.full([TILE_N, TILE_K], value=float("-inf"), dtype=acc_dtype)
+        z = tl.full([TILE_N, TILE_K], value=0.0, dtype=acc_dtype)
 
         for start_n in range(0, N, TILE_N):
             n_offsets = start_n + tl.arange(0, TILE_N)
             offsets = pid_m * N * K + n_offsets[:, None] * K + k_offsets
             mask = (n_offsets[:, None] < N) & (k_offsets < K)
-            inp = tl.load(input_ptr + offsets, mask=mask, other=-float("inf"))
-            m_new = tl.maximum(m, inp)
+            inp = tl.load(input_ptr + offsets, mask=mask, other=-float("inf")).to(
+                acc_dtype
+            )
+            m_new = tl.maximum(m, inp, propagate_nan=tl.PropagateNan.ALL)
             all_neg_inf = m_new == float("-inf")
             z = tl.where(all_neg_inf, z, z * tl.exp(m - m_new) + tl.exp(inp - m_new))
             m = m_new
@@ -96,24 +101,29 @@ def softmax_kernel_inner(
         output_ptrs = output_ptr + offset
         tl.store(output_ptrs, out, mask=mask)
     else:
-        m = tl.full([TILE_N], value=float("-inf"), dtype=tl.float32)
-        z = tl.full([TILE_N], value=0.0, dtype=tl.float32)
+        acc_dtype: tl.constexpr = (
+            tl.float64 if input_ptr.dtype.element_ty == tl.float64 else tl.float32
+        )
+        m = tl.full([TILE_N], value=float("-inf"), dtype=acc_dtype)
+        z = tl.full([TILE_N], value=0.0, dtype=acc_dtype)
         input_ptr += pid_m * N
         output_ptr += pid_m * N
 
         previous_multiple = prev_multiple_of(N, TILE_N)
         for start_n in range(0, previous_multiple, TILE_N):
             n_offsets = start_n + tl.arange(0, TILE_N)
-            inp = tl.load(input_ptr + n_offsets)
-            m_new = tl.maximum(m, inp)
+            inp = tl.load(input_ptr + n_offsets).to(acc_dtype)
+            m_new = tl.maximum(m, inp, propagate_nan=tl.PropagateNan.ALL)
             all_neg_inf = m_new == float("-inf")
             z = tl.where(all_neg_inf, z, z * tl.exp(m - m_new) + tl.exp(inp - m_new))
             m = m_new
         for start_n in range(previous_multiple, N, TILE_N):
             n_offsets = start_n + tl.arange(0, TILE_N)
             mask = n_offsets < N
-            inp = tl.load(input_ptr + n_offsets, mask=mask, other=-float("inf"))
-            m_new = tl.maximum(m, inp)
+            inp = tl.load(input_ptr + n_offsets, mask=mask, other=-float("inf")).to(
+                acc_dtype
+            )
+            m_new = tl.maximum(m, inp, propagate_nan=tl.PropagateNan.ALL)
             all_neg_inf = m_new == float("-inf")
             z = tl.where(all_neg_inf, z, z * tl.exp(m - m_new) + tl.exp(inp - m_new))
             m = m_new
