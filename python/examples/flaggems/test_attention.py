@@ -1,7 +1,8 @@
-import pytest
+import math
+
 import numpy as np
+import pytest
 import torch
-import torch.nn.functional as F
 
 from .attention import (
     ScaleDotProductAttention,
@@ -30,6 +31,40 @@ def _make_varlen_inputs():
     return q, k, v, cu_seqlens
 
 
+def _attention_reference(q, k, v, causal=False, scale=None, mask=None):
+    qn, kn, vn = (tensor.detach().numpy().astype(np.float64) for tensor in (q, k, v))
+    scale = 1.0 / math.sqrt(q.shape[-1]) if scale is None else scale
+    scores = np.einsum("bhqd,bhkd->bhqk", qn, kn, optimize=False) * scale
+    if causal:
+        q_len, k_len = q.shape[-2], k.shape[-2]
+        q_idx = np.arange(q_len)[:, None]
+        k_idx = np.arange(k_len)[None, :]
+        mask = k_idx <= q_idx + (k_len - q_len)
+    if mask is not None:
+        scores = np.where(mask, scores, -np.inf)
+    probabilities = np.exp(scores - scores.max(axis=-1, keepdims=True))
+    probabilities /= probabilities.sum(axis=-1, keepdims=True)
+    output = np.einsum("bhqk,bhkd->bhqd", probabilities, vn, optimize=False)
+    dtype = np.float16 if q.dtype == torch.float16 else np.float32
+    return torch.from_numpy(output.astype(dtype)), probabilities
+
+
+def _attention_backward_reference(q, k, v, grad):
+    _, probabilities = _attention_reference(q, k, v)
+    qn, kn, vn, gn = (
+        tensor.detach().numpy().astype(np.float64) for tensor in (q, k, v, grad)
+    )
+    dv = np.einsum("bhqk,bhqd->bhkd", probabilities, gn, optimize=False)
+    dp = np.einsum("bhqd,bhkd->bhqk", gn, vn, optimize=False)
+    rowsum = np.einsum("bhqk,bhqk->bhq", dp, probabilities, optimize=False)
+    ds = probabilities * (dp - rowsum[..., None])
+    scale = 1.0 / math.sqrt(q.shape[-1])
+    dq = np.einsum("bhqk,bhkd->bhqd", ds, kn, optimize=False) * scale
+    dk = np.einsum("bhqk,bhqd->bhkd", ds, qn, optimize=False) * scale
+    dtype = np.float16 if q.dtype == torch.float16 else np.float32
+    return tuple(torch.from_numpy(value.astype(dtype)) for value in (dq, dk, dv))
+
+
 def _varlen_reference(
     q,
     k,
@@ -46,29 +81,24 @@ def _varlen_reference(
     q_ranges = zip(cu_seqlens_q[:-1].tolist(), cu_seqlens_q[1:].tolist())
     k_ranges = zip(cu_seqlens_k[:-1].tolist(), cu_seqlens_k[1:].tolist())
     for (q_start, q_end), (k_start, k_end) in zip(q_ranges, k_ranges):
-        q_batch = q[q_start:q_end].transpose(0, 1).unsqueeze(0).to(torch.float32)
-        k_batch = k[k_start:k_end].transpose(0, 1).unsqueeze(0).to(torch.float32)
-        v_batch = v[k_start:k_end].transpose(0, 1).unsqueeze(0).to(torch.float32)
+        q_batch = q[q_start:q_end].transpose(0, 1).unsqueeze(0)
+        k_batch = k[k_start:k_end].transpose(0, 1).unsqueeze(0)
+        v_batch = v[k_start:k_end].transpose(0, 1).unsqueeze(0)
         attn_mask = None
         if window_size is not None:
             window_left, window_right = window_size
             q_len = q_end - q_start
             k_len = k_end - k_start
-            q_idx = torch.arange(q_len)[:, None]
-            k_idx = torch.arange(k_len)[None, :]
+            q_idx = np.arange(q_len)[:, None]
+            k_idx = np.arange(k_len)[None, :]
             diagonal = k_len - q_len
-            attn_mask = torch.ones((q_len, k_len), dtype=torch.bool)
+            attn_mask = np.ones((q_len, k_len), dtype=bool)
             if window_left >= 0:
                 attn_mask &= k_idx >= q_idx + diagonal - window_left
             if window_right >= 0:
                 attn_mask &= k_idx <= q_idx + diagonal + window_right
-        out = F.scaled_dot_product_attention(
-            q_batch,
-            k_batch,
-            v_batch,
-            attn_mask=attn_mask,
-            is_causal=causal,
-            scale=scale,
+        out, _ = _attention_reference(
+            q_batch, k_batch, v_batch, causal=causal, scale=scale, mask=attn_mask
         )
         outs.append(out.squeeze(0).transpose(0, 1).to(q.dtype))
     return torch.cat(outs, dim=0)
@@ -93,7 +123,7 @@ def test_scaled_dot_product_attention(batch, nheads, seqlen, headdim):
     k = torch.randn(batch, nheads, seqlen, headdim, device="cpu", dtype=torch.float32)
     v = torch.randn(batch, nheads, seqlen, headdim, device="cpu", dtype=torch.float32)
 
-    ref = F.scaled_dot_product_attention(q, k, v, is_causal=False)
+    ref, _ = _attention_reference(q, k, v)
     tri = scaled_dot_product_attention(q, k, v, is_causal=False)
 
     torch.testing.assert_close(tri, ref, rtol=1e-4, atol=1e-4)
@@ -153,7 +183,7 @@ def test_scaled_dot_product_attention_causal(batch, nheads, seqlen, headdim):
     k = torch.randn(batch, nheads, seqlen, headdim, device="cpu", dtype=torch.float32)
     v = torch.randn(batch, nheads, seqlen, headdim, device="cpu", dtype=torch.float32)
 
-    ref = F.scaled_dot_product_attention(q, k, v, is_causal=True)
+    ref, _ = _attention_reference(q, k, v, causal=True)
     tri = scaled_dot_product_attention(q, k, v, is_causal=True)
 
     torch.testing.assert_close(tri, ref, rtol=1e-4, atol=1e-4)
@@ -169,7 +199,7 @@ def test_scaled_dot_product_attention_forward(batch, nheads, seqlen, headdim):
     k = torch.randn(batch, nheads, seqlen, headdim, device="cpu", dtype=torch.float32)
     v = torch.randn(batch, nheads, seqlen, headdim, device="cpu", dtype=torch.float32)
 
-    ref = F.scaled_dot_product_attention(q, k, v, is_causal=False)
+    ref, _ = _attention_reference(q, k, v)
     tri, _ = scaled_dot_product_attention_forward(q, k, v, is_causal=False)
 
     torch.testing.assert_close(tri, ref, rtol=1e-4, atol=1e-4)
@@ -182,7 +212,7 @@ def test_scaled_dot_product_attention_scale(scale):
     k = torch.randn(1, 2, 8, 16, device="cpu", dtype=torch.float32)
     v = torch.randn(1, 2, 8, 16, device="cpu", dtype=torch.float32)
 
-    ref = F.scaled_dot_product_attention(q, k, v, scale=scale)
+    ref, _ = _attention_reference(q, k, v, scale=scale)
     tri = scaled_dot_product_attention(q, k, v, scale=scale)
 
     torch.testing.assert_close(tri, ref, rtol=1e-4, atol=1e-4)
@@ -222,13 +252,9 @@ def test_scaled_dot_product_attention_backward(batch, nheads, seqlen, headdim):
         requires_grad=True,
     )
 
-    # Reference backward via torch
-    ref = F.scaled_dot_product_attention(q, k, v, is_causal=False)
+    ref, _ = _attention_reference(q, k, v)
     grad = torch.randn_like(ref)
-    ref.backward(grad)
-    ref_dq = q.grad.clone()
-    ref_dk = k.grad.clone()
-    ref_dv = v.grad.clone()
+    ref_dq, ref_dk, ref_dv = _attention_backward_reference(q, k, v, grad)
 
     # Triton backward via ScaleDotProductAttention autograd Function
     q2 = q.detach().clone().requires_grad_(True)
@@ -274,12 +300,9 @@ def test_scaled_dot_product_attention_backward_cross_attention_longer_kv():
         requires_grad=True,
     )
 
-    ref = F.scaled_dot_product_attention(q, k, v, is_causal=False)
+    ref, _ = _attention_reference(q, k, v)
     grad = torch.randn_like(ref)
-    ref.backward(grad)
-    ref_dq = q.grad.clone()
-    ref_dk = k.grad.clone()
-    ref_dv = v.grad.clone()
+    ref_dq, ref_dk, ref_dv = _attention_backward_reference(q, k, v, grad)
 
     q2 = q.detach().clone().requires_grad_(True)
     k2 = k.detach().clone().requires_grad_(True)
@@ -303,12 +326,8 @@ def test_flash_attention_forward(batch, seqlen_q, seqlen_k, headdim):
     k = torch.randn(batch, seqlen_k, 2, headdim, device="cpu", dtype=torch.float16)
     v = torch.randn(batch, seqlen_k, 2, headdim, device="cpu", dtype=torch.float16)
 
-    # PyTorch reference expects (B, H, L, D)
-    ref = F.scaled_dot_product_attention(
-        q.transpose(1, 2).to(torch.float32),
-        k.transpose(1, 2).to(torch.float32),
-        v.transpose(1, 2).to(torch.float32),
-        is_causal=False,
+    ref, _ = _attention_reference(
+        q.transpose(1, 2), k.transpose(1, 2), v.transpose(1, 2)
     )
 
     tri_out = _flash_attention_forward_output(
@@ -335,11 +354,8 @@ def test_flash_attention_forward_causal():
     k = torch.randn(1, 8, 2, 32, device="cpu", dtype=torch.float16)
     v = torch.randn(1, 8, 2, 32, device="cpu", dtype=torch.float16)
 
-    ref = F.scaled_dot_product_attention(
-        q.transpose(1, 2).to(torch.float32),
-        k.transpose(1, 2).to(torch.float32),
-        v.transpose(1, 2).to(torch.float32),
-        is_causal=True,
+    ref, _ = _attention_reference(
+        q.transpose(1, 2), k.transpose(1, 2), v.transpose(1, 2), causal=True
     )
 
     tri_out = _flash_attention_forward_output(
@@ -356,11 +372,8 @@ def test_flash_attention_forward_scale(scale):
     k = torch.randn(1, 8, 2, 32, device="cpu", dtype=torch.float16)
     v = torch.randn(1, 8, 2, 32, device="cpu", dtype=torch.float16)
 
-    ref = F.scaled_dot_product_attention(
-        q.transpose(1, 2).to(torch.float32),
-        k.transpose(1, 2).to(torch.float32),
-        v.transpose(1, 2).to(torch.float32),
-        scale=scale,
+    ref, _ = _attention_reference(
+        q.transpose(1, 2), k.transpose(1, 2), v.transpose(1, 2), scale=scale
     )
 
     tri_out = _flash_attention_forward_output(
