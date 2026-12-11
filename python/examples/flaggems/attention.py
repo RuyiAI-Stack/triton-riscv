@@ -840,7 +840,7 @@ def scaled_dot_product_attention_forward(
         dtype=torch.float32,
     )
 
-    BLOCK_M = 64
+    BLOCK_M = 16 if query.shape[2] == 1 else 64
     BLOCK_N = min(32, HEAD_DIM_K)
     _attn_fwd[grid](
         query,
