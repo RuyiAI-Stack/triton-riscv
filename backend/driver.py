@@ -21,9 +21,11 @@ from .paths import _get_llvm_bin_path
 def _get_sanitizer_type():
     # returns "" if not set
     # throws error if set to something other than "asan" or "tsan"
-    sanitizer_type = os.getenv("TRITON_SHARED_SANITIZER_TYPE", "")
+    # os.environ.get is called directly (not os.getenv) because this runs on
+    # every launch: os.getenv only adds a Python wrapper around it.
+    sanitizer_type = os.environ.get("TRITON_SHARED_SANITIZER_TYPE", "")
 
-    if sanitizer_type != "" and sanitizer_type != "asan" and sanitizer_type != "tsan":
+    if sanitizer_type not in ("", "asan", "tsan"):
         # throw error
         raise Exception(f"TRITON_SHARED_SANITIZER_TYPE {sanitizer_type} is invalid.")
 
@@ -40,7 +42,7 @@ def _sanitizer_available(sanitizer_type):
 
 
 def _get_openmp_num_threads() -> int:
-    value = os.getenv("TRITON_RISCV_OPENMP_THREADS", "0")
+    value = os.environ.get("TRITON_RISCV_OPENMP_THREADS", "0")
     if value == "":
         return 0
     try:
@@ -86,11 +88,18 @@ def _append_vector_math_link_args(subprocess_args):
     return subprocess_args
 
 
+# Serialize the exact (1,1,1) grid so a singleton launch does not pay the
+# OpenMP team fork/join floor for a one-iteration loop. Per-axis equality
+# conjunction instead of a gridX*gridY*gridZ product: the product of three
+# 32-bit grid axes overflows int for large grids and can misclassify them.
+_GRID_NOT_SINGLETON = "gridX != 1 || gridY != 1 || gridZ != 1"
+
+
 def _grid_parallel_pragma() -> str:
     if _openmp_enabled():
         return (
             "#pragma omp parallel for collapse(3) num_threads("
-            f"{_get_openmp_num_threads()})"
+            f"{_get_openmp_num_threads()}) if({_GRID_NOT_SINGLETON})"
         )
     if _get_sanitizer_type() == "tsan":
         return "#pragma omp parallel for collapse(3)"
@@ -100,11 +109,19 @@ def _grid_parallel_pragma() -> str:
 # -------------------- Launcher ----------------------------
 _OMP_PARALLEL_FOR_PLACEHOLDER = "__TRITON_SHARED_OMP_PARALLEL_FOR__"
 _OMP_PARALLEL_FOR = "#pragma omp parallel for collapse(3)"
+_OMP_PARALLEL_FOR_NOT_SINGLETON = (
+    f"#pragma omp parallel for collapse(3) if({_GRID_NOT_SINGLETON})"
+)
 _LAUNCHER_CACHE_VERSION = b"triton_shared_launcher_v4"
 
 
+# The OS cannot change during the process; platform.system() would otherwise
+# run its (cached) uname lookup on every launch.
+_IS_WINDOWS = platform.system() == "Windows"
+
+
 def _get_ordinary_openmp_config(sanitizer_type):
-    if platform.system() == "Windows" or sanitizer_type != "":
+    if _IS_WINDOWS or sanitizer_type != "":
         return None, False
 
     omp_num_threads = os.environ.get("OMP_NUM_THREADS")
@@ -462,13 +479,16 @@ def compile_module(launcher_src, kernel_placeholder_name):
         omp_num_threads, ordinary_openmp_enabled = _get_ordinary_openmp_config(
             sanitizer_type
         )
-        custom_openmp_enabled = _openmp_enabled()
+        # TRITON_RISCV_OPENMP_THREADS is read once per call: the thread count
+        # feeds both the custom-OpenMP decision and the loaded_kernels key.
+        custom_omp_num_threads = _get_openmp_num_threads()
+        custom_openmp_enabled = custom_omp_num_threads > 1
         kernel_key = (
             kernel_name,
             kernel_obj,
             sanitizer_type,
             omp_num_threads,
-            _get_openmp_num_threads(),
+            custom_omp_num_threads,
         )
         launch_fn = loaded_kernels.get(kernel_key)
         if launch_fn is not None:
@@ -484,8 +504,13 @@ def compile_module(launcher_src, kernel_placeholder_name):
             )
         if custom_openmp_enabled:
             parallel_pragma = _grid_parallel_pragma()
-        elif sanitizer_type == "tsan" or ordinary_openmp_enabled:
+        elif sanitizer_type == "tsan":
+            # Sanitizer builds keep the baseline pragma: the TSan path is a
+            # correctness tool and stays byte-identical to the unpatched
+            # launcher.
             parallel_pragma = _OMP_PARALLEL_FOR
+        elif ordinary_openmp_enabled:
+            parallel_pragma = _OMP_PARALLEL_FOR_NOT_SINGLETON
         else:
             parallel_pragma = ""
         src = _finalize_launcher_src(launcher_src, parallel_pragma)
