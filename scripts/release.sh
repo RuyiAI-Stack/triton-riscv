@@ -112,6 +112,16 @@ export PATH="/opt/python/${PY_TAG}/bin:$PATH"
 
 dnf install -y clang lld git libstdc++-devel zstd
 
+# The riscv64 image ships only GCC 14.4.1, whose C++ front end dies outright
+# (SIGILL/SIGSEGV, "internal compiler error") while instantiating templates in
+# the biggest translation units; the AMD codegen TU is enough to lose the wheel
+# build, and because the crash depends on the randomized memory layout it looks
+# like a flake rather than a compiler bug. The image's gcc-toolset is a newer
+# GCC that compiles those TUs fine; install it where the image provides one and
+# prefer it below. The x86_64 image already ships gcc-toolset-15.
+dnf install -y gcc-toolset-15 ||
+    echo "[release] this image has no gcc-toolset-15; using its default compiler"
+
 # The wheel version otherwise reflects only the pinned triton-lang/triton commit
 # (setup.py appends +git<short> of the checkout it builds), so a triton-riscv
 # revision that changes only this fork's backend would rebuild the same
@@ -133,12 +143,20 @@ for enable in $(ls -1 /opt/rh/gcc-toolset-*/enable 2>/dev/null | sort -V); do
     source "${enable}"
     toolset_root="$(dirname "${enable}")/root/usr"
 done
+# RHEL/Rocky 10 dropped the SCL `enable` script, so on that image the toolset is
+# only a prefix with nothing to source: select the newest one through PATH.
+if [ -z "${toolset_root}" ]; then
+    toolset_root="$(ls -1d /opt/rh/gcc-toolset-*/root/usr 2>/dev/null | sort -V | tail -n 1 || true)"
+    if [ -n "${toolset_root}" ]; then
+        export PATH="${toolset_root}/bin:${PATH}"
+    fi
+fi
 gcc_install_dir="$(dirname "$(gcc -print-libgcc-file-name 2>/dev/null)" 2>/dev/null || true)"
 if [ -n "${gcc_install_dir}" ] && [ -d "${gcc_install_dir}" ]; then
     export TRITON_APPEND_CMAKE_ARGS="${TRITON_APPEND_CMAKE_ARGS:-} -DCMAKE_CXX_FLAGS=--gcc-install-dir=${gcc_install_dir} -DCMAKE_C_FLAGS=--gcc-install-dir=${gcc_install_dir}"
 fi
 ls -d /usr/lib/gcc/*/* 2>/dev/null | sed 's/^/[release] gccdir /'
-echo "[release] toolset=${toolset_root:-<none>} gcc-install-dir=${gcc_install_dir:-<none>} g++=$(command -v g++ || echo none)"
+echo "[release] toolset=${toolset_root:-<none>} gcc-install-dir=${gcc_install_dir:-<none>} g++=$(command -v g++ || echo none) $(g++ -dumpfullversion 2>/dev/null || true)"
 
 export TRITON_PYTHON_TAG="${PY_TAG}"
 # Same stable-ABI build as an ordinary `make build`, so the released wheel is
