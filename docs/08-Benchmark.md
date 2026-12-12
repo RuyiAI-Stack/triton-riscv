@@ -34,6 +34,22 @@ path `../buddy-mlir/build/python_packages`.
 
 ## 2. Run All Benchmarks
 
+### Public operator comparisons
+
+Cross-stack operator comparisons must use each stack's primary public operator
+entry. The standalone kernels under `python/performance/` are implementation
+experiments; they must not substitute for an uncovered public operator. For
+Softmax, use `flaggems.softmax.softmax` from `python/examples` as the Triton-RISCV
+entry, and record the reduction dimension, shape, dtype, strides and correctness
+tolerance. The scalar-loop `test_performance_softmax.softmax` entry is a separate
+diagnostic and does not represent public Softmax performance. Apply the same
+policy to the standalone sum and matmul experiments. If the primary entry cannot
+execute a case correctly, report a coverage gap rather than timing an alternative.
+
+Keep diagnostic results separate from the formal comparison table and any
+win/loss or aggregate statistic. Use a new output path and cache directory for
+each experiment so previous measurements remain available.
+
 Use the aggregate runner to execute every `test_performance_*.py` file:
 
 ```sh
