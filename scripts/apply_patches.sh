@@ -4,9 +4,11 @@
 # right after resetting that checkout to triton-hash.txt, so every build -- local
 # or CI -- sees the same sources.
 #
-# Keep this set tiny: a patch here only bridges an LLVM API difference between
-# the Triton we pin and the LLVM the buddy release ships. Anything that changes
-# behaviour belongs upstream instead.
+# Keep this set tiny: patches here either bridge an LLVM API difference between
+# the Triton we pin and the LLVM the buddy release ships, or carry a bounded
+# one-release transition shim (provider-selector-alias.patch, scheduled for
+# removal after downstream callers migrate from TRITON_DEFAULT_BACKEND=triton_shared
+# to riscv). General behaviour changes belong upstream instead.
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"

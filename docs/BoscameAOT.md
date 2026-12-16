@@ -1,6 +1,6 @@
 # BOSCAME AOT frontend
 
-`triton.backends.triton_shared.contract.export_contract` exports Triton ASTSource
+`triton.backends.riscv.contract.export_contract` exports Triton ASTSource
 or TTIR to verified standard buffer MLIR and a manifest. It accepts only
 `GPUTarget("boscame", "generic", 1)` and an explicit three-dimensional positive
 static `launch_grid`. CPUBackend remains the sole concrete backend plugin; it
@@ -10,7 +10,7 @@ AOT-only.
 
 ```python
 from triton.backends.compiler import GPUTarget
-from triton.backends.triton_shared.contract import export_contract
+from triton.backends.riscv.contract import export_contract
 
 artifact = export_contract(
     "kernel.ttir",

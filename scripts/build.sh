@@ -63,14 +63,14 @@ export CXX="${CXX:-clang++}"
 # source tree; the tool is staged below instead.
 export TRITON_APPEND_CMAKE_ARGS="-DTRITON_WHEEL_DIR=${TRITON_DIR}/build/wheel-staging -DTRITON_BUILD_UT=OFF${TRITON_APPEND_CMAKE_ARGS:+ ${TRITON_APPEND_CMAKE_ARGS}}"
 
-# Packages backend/ as triton.backends.triton_shared; cmake caches it, so only the build needs it.
+# Packages backend/ as triton.backends.riscv; cmake caches it, so only the build needs it.
 export TRITON_PLUGIN_DIRS="${ROOT_DIR}"
 "${PYTHON}" -m pip install --no-build-isolation -e "${TRITON_DIR}"
 
 # Stage the freshly built tool where the backend looks for it.
 _python_tag="$("${PYTHON}" -c 'import sys; print(f"{sys.version_info.major}.{sys.version_info.minor}")')"
 mkdir -p "${ROOT_DIR}/backend/bin"
-ln -sfn ${TRITON_DIR}/build/cmake.linux-*-cpython-${_python_tag}/third_party/triton_shared/tools/triton-shared-opt/triton-shared-opt \
+ln -sfn ${TRITON_DIR}/build/cmake.linux-*-cpython-${_python_tag}/third_party/riscv/tools/triton-shared-opt/triton-shared-opt \
     "${ROOT_DIR}/backend/bin/triton-shared-opt"
 unset _python_tag
 
