@@ -19,6 +19,33 @@ def _warn_fallback_once(message: str):
 
 
 @triton.jit
+def _pack_b32_kernel(
+    b_ptr, packed_ptr, K: tl.constexpr, N: tl.constexpr, BLOCK_K: tl.constexpr
+):
+    panel = tl.program_id(0).to(tl.int64)
+    rows = tl.program_id(1).to(tl.int64) * BLOCK_K + tl.arange(0, BLOCK_K)
+    cols = tl.arange(0, 32)
+    src = b_ptr + (rows[:, None] * N + panel * 32 + cols[None, :])
+    dst = packed_ptr + ((panel * K + rows[:, None]) * 32 + cols[None, :])
+    if K % BLOCK_K == 0:
+        tl.store(dst, tl.load(src))
+    else:
+        valid = rows[:, None] < K
+        tl.store(dst, tl.load(src, mask=valid, other=0), mask=valid)
+
+
+def _pack_b32(b: torch.Tensor) -> torch.Tensor:
+    """Pack B[k, p*32+j] into contiguous panels P[p, k, j]."""
+    k, n = b.shape
+    packed = b.new_empty((n // 32, k, 32))
+    block_k = 64
+    _pack_b32_kernel[(n // 32, triton.cdiv(k, block_k))](
+        b, packed, k, n, BLOCK_K=block_k
+    )
+    return packed
+
+
+@triton.jit
 def matmul_kernel_aligned(
     a_ptr,
     b_ptr,
@@ -37,6 +64,7 @@ def matmul_kernel_aligned(
     BLOCK_SIZE_K: tl.constexpr,
     GROUP_SIZE_M: tl.constexpr,
     ACTIVATION: tl.constexpr,
+    PACKED_B: tl.constexpr = False,
 ):
     pid = tl.program_id(axis=0)
     num_pid_m = tl.cdiv(M, BLOCK_SIZE_M)
@@ -48,26 +76,33 @@ def matmul_kernel_aligned(
     pid_m = first_pid_m + (pid % group_size_m)
     pid_n = (pid % num_pid_in_group) // group_size_m
 
-    offs_m = pid_m * BLOCK_SIZE_M + tl.arange(0, BLOCK_SIZE_M)
-    offs_n = pid_n * BLOCK_SIZE_N + tl.arange(0, BLOCK_SIZE_N)
-    offs_k = tl.arange(0, BLOCK_SIZE_K)
-    a_ptrs = a_ptr + (offs_m[:, None] * stride_am + offs_k[None, :] * stride_ak)
-    b_ptrs = b_ptr + (offs_k[:, None] * stride_bk + offs_n[None, :] * stride_bn)
+    COLS: tl.constexpr = 32 if PACKED_B else BLOCK_SIZE_N
+    offs_m = pid_m.to(tl.int64) * BLOCK_SIZE_M + tl.arange(0, BLOCK_SIZE_M)
+    offs_k = tl.arange(0, BLOCK_SIZE_K).to(tl.int64)
+    cols = tl.arange(0, COLS)
+    a_tile = a_ptr + (offs_m[:, None] * stride_am + offs_k[None, :] * stride_ak)
+    for panel in range(BLOCK_SIZE_N // COLS):
+        first_col = pid_n.to(tl.int64) * BLOCK_SIZE_N + panel * COLS
+        offs_n = first_col + cols
+        if PACKED_B:
+            # P[p, k, j] starts at p*K*32, where first_col is p*32.
+            b_ptrs = b_ptr + first_col * K + (offs_k[:, None] * 32 + cols[None, :])
+            b_step = BLOCK_SIZE_K * 32
+        else:
+            b_ptrs = b_ptr + (offs_k[:, None] * stride_bk + offs_n[None, :] * stride_bn)
+            b_step = BLOCK_SIZE_K * tl.cast(stride_bk, tl.int64)
 
-    accumulator = tl.zeros((BLOCK_SIZE_M, BLOCK_SIZE_N), dtype=tl.float32)
-    for _ in range(0, K, BLOCK_SIZE_K):
-        a = tl.load(a_ptrs)
-        b = tl.load(b_ptrs)
-        accumulator = tl.dot(a, b, accumulator)
-        a_ptrs += BLOCK_SIZE_K * stride_ak
-        b_ptrs += BLOCK_SIZE_K * stride_bk
+        a_ptrs = a_tile
+        accumulator = tl.zeros((BLOCK_SIZE_M, COLS), dtype=tl.float32)
+        for _ in range(0, K, BLOCK_SIZE_K):
+            accumulator = tl.dot(tl.load(a_ptrs), tl.load(b_ptrs), accumulator)
+            a_ptrs += BLOCK_SIZE_K * tl.cast(stride_ak, tl.int64)
+            b_ptrs += b_step
 
-    if ACTIVATION == "leaky_relu":
-        accumulator = leaky_relu(accumulator)
-    c = accumulator.to(tl.float32)
-
-    c_ptrs = c_ptr + (offs_m[:, None] * stride_cm + offs_n[None, :] * stride_cn)
-    tl.store(c_ptrs, c)
+        if ACTIVATION == "leaky_relu":
+            accumulator = leaky_relu(accumulator)
+        c_ptrs = c_ptr + (offs_m[:, None] * stride_cm + offs_n[None, :] * stride_cn)
+        tl.store(c_ptrs, accumulator.to(tl.float32))
 
 
 @triton.jit
@@ -139,17 +174,23 @@ def matmul(a, b, activation=""):
             result = torch.where(result + 1 >= 0, result + 1, 0.01 * (result + 1))
         return result
 
+    packed_b = (
+        a.dtype == b.dtype == torch.float32
+        and min(M, N, K) > 0
+        and block_size_n % 32 == 0
+    )
+    rhs = _pack_b32(b) if packed_b else b
     matmul_kernel_aligned[grid](
         a,
-        b,
+        rhs,
         c,
         M,
         N,
         K,
         a.stride(0),
         a.stride(1),
-        b.stride(0),
-        b.stride(1),
+        rhs.stride(-2),
+        rhs.stride(-1),
         c.stride(0),
         c.stride(1),
         ACTIVATION=activation,
@@ -157,6 +198,7 @@ def matmul(a, b, activation=""):
         BLOCK_SIZE_N=block_size_n,
         BLOCK_SIZE_K=block_size_k,
         GROUP_SIZE_M=8,
+        PACKED_B=packed_b,
         allow_fp_reassoc=True,
     )
     return c
@@ -178,5 +220,5 @@ def bench_matmul(M, N, K):
 
 if __name__ == "__main__":
     benchmark.select_cpu_backend()
-    for M, N, K in [(1024, 1024, 1024), (2048, 2048, 2048), (4096, 4096, 4096)]:
+    for M, N, K in [(512, 512, 1024), (1024, 1024, 1536), (1536, 1536, 2048)]:
         bench_matmul(M, N, K)
