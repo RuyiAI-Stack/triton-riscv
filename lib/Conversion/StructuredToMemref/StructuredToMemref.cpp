@@ -31,6 +31,8 @@
 #include "mlir/IR/OpDefinition.h"
 #include "mlir/IR/TypeUtilities.h"
 #include "mlir/IR/Types.h"
+#include "mlir/Interfaces/DataLayoutInterfaces.h"
+#include "mlir/Interfaces/SideEffectInterfaces.h"
 #include "mlir/Support/LogicalResult.h"
 #include "mlir/Transforms/DialectConversion.h"
 
@@ -1039,10 +1041,27 @@ struct MaskedElementwiseStoreFusionPattern
             isMemoryEffectFree(&op));
   }
 
+  static Value getFillScalar(Value value, RankedTensorType tile) {
+    auto fill = value.getDefiningOp<linalg::FillOp>();
+    if (!fill || !fill.hasPureTensorSemantics() ||
+        fill.getInputs().size() != 1 || fill->getNumResults() != 1)
+      return {};
+    auto type = dyn_cast<RankedTensorType>(value.getType());
+    if (!type || type.getRank() != 1 || !type.hasStaticShape() ||
+        type.getShape() != tile.getShape())
+      return {};
+    Value scalar = fill.getInputs().front();
+    if (scalar.getType() != type.getElementType() ||
+        !isa<IntegerType, FloatType>(scalar.getType()))
+      return {};
+    return scalar;
+  }
+
   LogicalResult
   collectExpression(Value value, tts::StoreOp store,
                     SmallVectorImpl<tts::LoadOp> &loads,
-                    SmallVectorImpl<linalg::GenericOp> &generics) const {
+                    SmallVectorImpl<linalg::GenericOp> &generics,
+                    bool &hasFill) const {
     if (auto load = value.getDefiningOp<tts::LoadOp>()) {
       auto type = dyn_cast<RankedTensorType>(load.getType());
       if (!load.hasMask() || !type || type.getRank() != 1 ||
@@ -1051,6 +1070,13 @@ struct MaskedElementwiseStoreFusionPattern
         return failure();
       if (!llvm::is_contained(loads, load))
         loads.push_back(load);
+      return success();
+    }
+
+    if (getFillScalar(value, cast<RankedTensorType>(store.getValue().getType()))) {
+      if (value.getDefiningOp()->getBlock() != store->getBlock())
+        return failure();
+      hasFill = true;
       return success();
     }
 
@@ -1077,7 +1103,7 @@ struct MaskedElementwiseStoreFusionPattern
 
     generics.push_back(generic);
     for (Value input : generic.getInputs())
-      if (failed(collectExpression(input, store, loads, generics)))
+      if (failed(collectExpression(input, store, loads, generics, hasFill)))
         return failure();
     return success();
   }
@@ -1105,6 +1131,17 @@ struct MaskedElementwiseStoreFusionPattern
               : memref::LoadOp::create(rewriter, load.getLoc(), ptrIt->second,
                                        ValueRange{index})
                     .getResult();
+      cache[value] = result;
+      return result;
+    }
+
+    if (auto fill = value.getDefiningOp<linalg::FillOp>()) {
+      Value scalar = fill.getInputs().front();
+      Value result = scalar;
+      if (vectorMode)
+        result = vector::BroadcastOp::create(
+            rewriter, fill.getLoc(), VectorType::get({16}, scalar.getType()),
+            scalar);
       cache[value] = result;
       return result;
     }
@@ -1168,9 +1205,77 @@ struct MaskedElementwiseStoreFusionPattern
     return result;
   }
 
+  // Check the view before materialization. Structured CPU pointers lower to
+  // the default memref memory space and must use byte-addressable elements.
+  static bool supportsAddressCheck(Value ptr, Type element,
+                                   const DataLayout &layout) {
+    if (!isa<IntegerType, FloatType>(element))
+      return false;
+    auto size = layout.getTypeSize(element);
+    if (size.isScalable() || size.getFixedValue() * 8 !=
+                                 element.getIntOrFloatBitWidth() ||
+        !llvm::isPowerOf2_64(size.getFixedValue()) ||
+        size.getFixedValue() % layout.getTypeABIAlignment(element) != 0)
+      return false;
+
+    if (auto type = dyn_cast<MemRefType>(ptr.getType()))
+      return !type.getMemorySpace() && type.getElementType() == element;
+
+    auto makePtr = ptr.getDefiningOp<tts::MakeTensorPtrOp>();
+    if (!makePtr || !makePtr.isStructuredPtr() ||
+        getElementTypeStructuredPtr(makePtr) != element ||
+        triton::getAddressSpace(getElementTypeOrSelf(ptr.getType())) !=
+            triton::PtrAddrSpace::Global)
+      return false;
+    Type base = makePtr.getBase().getType();
+    if (auto type = dyn_cast<BaseMemRefType>(base))
+      return !type.getMemorySpace() && type.getElementType() == element;
+    return isa<triton::PointerType>(base) &&
+           triton::getAddressSpace(base) == triton::PtrAddrSpace::Global;
+  }
+
+  static Value canWriteDirectly(Location loc, Value src, Value dst,
+                                Value validLen, OpBuilder &builder) {
+    auto layout = DataLayout::closest(builder.getInsertionBlock()->getParentOp());
+    auto width = [&](Value view) {
+      auto type = cast<MemRefType>(view.getType()).getElementType();
+      return layout.getTypeSize(type).getFixedValue();
+    };
+    auto byteStart = [&](Value view, Value stride) {
+      Value base =
+          memref::ExtractAlignedPointerAsIndexOp::create(builder, loc, view);
+      Value offset = memref::ExtractStridedMetadataOp::create(builder, loc, view)
+                         .getOffset();
+      Value bytes = arith::MulIOp::create(builder, loc, offset, stride);
+      return arith::AddIOp::create(builder, loc, base, bytes).getResult();
+    };
+    Value sw = arith::ConstantIndexOp::create(builder, loc, width(src));
+    Value dw = arith::ConstantIndexOp::create(builder, loc, width(dst));
+    Value s = byteStart(src, sw);
+    Value d = byteStart(dst, dw);
+
+    // Compare unsigned distances so a range ending at the address-space
+    // boundary does not wrap. Only the earlier view's extent matters.
+    using Pred = arith::CmpIPredicate;
+    Value srcFirst = arith::CmpIOp::create(builder, loc, Pred::ule, s, d);
+    Value ds = arith::SubIOp::create(builder, loc, d, s);
+    Value sd = arith::SubIOp::create(builder, loc, s, d);
+    Value distance = arith::SelectOp::create(builder, loc, srcFirst, ds, sd);
+    Value stride = arith::SelectOp::create(builder, loc, srcFirst, sw, dw);
+    Value extent = arith::MulIOp::create(builder, loc, validLen, stride);
+    // An empty range is always disjoint (distance >= 0).
+    Value safe = arith::CmpIOp::create(builder, loc, Pred::uge, distance, extent);
+    if (width(src) == width(dst)) {
+      Value inplace = arith::CmpIOp::create(builder, loc, Pred::eq, s, d);
+      safe = arith::OrIOp::create(builder, loc, safe, inplace);
+    }
+    return safe;
+  }
+
   LogicalResult matchAndRewrite(tts::StoreOp store,
                                 PatternRewriter &rewriter) const override {
-    if (!store.hasMask())
+    constexpr StringLiteral skipFusion = "tts.skip_masked_fusion";
+    if (!store.hasMask() || store->hasAttr(skipFusion))
       return failure();
 
     auto storeType = dyn_cast<RankedTensorType>(store.getValue().getType());
@@ -1179,9 +1284,48 @@ struct MaskedElementwiseStoreFusionPattern
 
     SmallVector<tts::LoadOp> loads;
     SmallVector<linalg::GenericOp> generics;
-    if (failed(collectExpression(store.getValue(), store, loads, generics)) ||
+    bool hasFill = false;
+    if (failed(collectExpression(store.getValue(), store, loads, generics,
+                                 hasFill)) ||
         loads.empty() || generics.empty())
       return failure();
+
+    if (hasFill) {
+      auto layout = DataLayout::closest(store);
+      if (!supportsAddressCheck(store.getPtr(), storeType.getElementType(),
+                                 layout))
+        return failure();
+      for (linalg::GenericOp generic : generics) {
+        if (generic->getBlock() != store->getBlock() ||
+            !generic.hasPureTensorSemantics())
+          return failure();
+        // emitExpression maps only input arguments and local definitions.
+        Block &body = generic.getRegion().front();
+        for (Operation &op : body)
+          for (Value operand : op.getOperands())
+            if (operand.getParentBlock() != &body)
+              return failure();
+      }
+
+      // Moving all reads to the store must preserve the original snapshot.
+      Operation *firstLoad = loads.front();
+      for (tts::LoadOp load : loads) {
+        if (load->getBlock() != store->getBlock() ||
+            !supportsAddressCheck(load.getPtr(),
+                                   getElementTypeOrSelf(load.getType()), layout))
+          return failure();
+        if (load->isBeforeInBlock(firstLoad))
+          firstLoad = load;
+      }
+      for (Operation *op = firstLoad->getNextNode(); op != store;
+           op = op->getNextNode()) {
+        auto effects = getEffectsRecursively(op);
+        if (!effects || llvm::any_of(*effects, [](const auto &effect) {
+              return !isa<MemoryEffects::Read>(effect.getEffect());
+            }))
+          return failure();
+      }
+    }
 
     for (linalg::GenericOp generic : generics)
       for (OpOperand &use : generic->getUses())
@@ -1238,6 +1382,22 @@ struct MaskedElementwiseStoreFusionPattern
 
     Value validLen =
         ofrToIndexValue(store.getMixedMaskDims()[0], loc, rewriter);
+    Value safe;
+    if (hasFill) {
+      for (tts::LoadOp load : loads) {
+        if (load.getPtr() == store.getPtr())
+          continue;
+        Value pair = canWriteDirectly(loc, loadPtrs.lookup(load), *dstPtr,
+                                      validLen, rewriter);
+        safe = safe ? arith::AndIOp::create(rewriter, loc, safe, pair) : pair;
+      }
+    }
+
+    scf::IfOp guard;
+    if (safe) {
+      guard = scf::IfOp::create(rewriter, loc, safe, /*withElseRegion=*/true);
+      rewriter.setInsertionPointToStart(guard.thenBlock());
+    }
     auto c0 = arith::ConstantIndexOp::create(rewriter, loc, 0);
     auto c1 = arith::ConstantIndexOp::create(rewriter, loc, 1);
     auto c16 = arith::ConstantIndexOp::create(rewriter, loc, 16);
@@ -1267,6 +1427,33 @@ struct MaskedElementwiseStoreFusionPattern
       return failure();
     memref::StoreOp::create(rewriter, loc, *scalarResult, *dstPtr,
                             ValueRange{iv});
+
+    if (guard) {
+      // Preserve the original snapshot computation for overlapping views.
+      // Shared fills must still dominate users outside the fallback.
+      SmallVector<Operation *> fallback(loads.begin(), loads.end());
+      for (linalg::GenericOp generic : generics) {
+        fallback.push_back(generic);
+        for (Value input : generic.getInputs()) {
+          auto fill = input.getDefiningOp<linalg::FillOp>();
+          if (fill && !llvm::is_contained(fallback, fill) &&
+              llvm::all_of(fill->getUsers(), [&](Operation *user) {
+                return llvm::is_contained(generics, user);
+              }))
+            fallback.push_back(fill);
+        }
+      }
+      llvm::sort(fallback, [](Operation *a, Operation *b) {
+        return a->isBeforeInBlock(b);
+      });
+      rewriter.modifyOpInPlace(store, [&] {
+        store->setDiscardableAttr(skipFusion, rewriter.getUnitAttr());
+      });
+      fallback.push_back(store);
+      for (Operation *op : fallback)
+        rewriter.moveOpBefore(op, guard.elseBlock()->getTerminator());
+      return success();
+    }
 
     rewriter.eraseOp(store);
     for (linalg::GenericOp generic : generics)
