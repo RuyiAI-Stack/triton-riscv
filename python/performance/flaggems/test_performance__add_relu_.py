@@ -19,6 +19,27 @@ def _add_relu_kernel(a_ptr, b_ptr, out_ptr, n_elements, alpha, BLOCK: tl.constex
     tl.store(out_ptr + offsets, tl.where(res > 0, res, 0.0), mask=mask)
 
 
+@triton.jit
+def _add_relu_transposed_rhs_kernel(
+    a_ptr, b_ptr, rows, cols, alpha, TILE: tl.constexpr, FULL_TILES: tl.constexpr
+):
+    row = tl.program_id(0).to(tl.int64) * TILE + tl.arange(0, TILE)
+    col = tl.program_id(1).to(tl.int64) * TILE + tl.arange(0, TILE)
+    # Read both tiles along their contiguous dimension, then transpose only B's tile.
+    a_ptrs = a_ptr + row[:, None] * cols + col[None, :]
+    b_ptrs = b_ptr + col[:, None] * rows + row[None, :]
+    if FULL_TILES:
+        a_mask = None
+        b_mask = None
+    else:
+        a_mask = (row[:, None] < rows) & (col[None, :] < cols)
+        b_mask = (col[:, None] < cols) & (row[None, :] < rows)
+    a = tl.load(a_ptrs, mask=a_mask)
+    b = tl.load(b_ptrs, mask=b_mask)
+    res = a + alpha * tl.trans(b)
+    tl.store(a_ptrs, tl.where(res > 0, res, 0.0), mask=a_mask)
+
+
 def _add_relu_(A, B, *, alpha=1):
     """In-place relu(A + alpha * B); A is mutated and returned.
 
@@ -31,9 +52,34 @@ def _add_relu_(A, B, *, alpha=1):
         B = B.to(A.device)
     if not A.is_contiguous():
         raise AssertionError("_add_relu_ requires a contiguous tensor")
-    b = B.to(A.dtype).expand(A.shape).contiguous()
+    b = B.to(A.dtype).expand(A.shape)
     n = A.numel()
-    if n:
+    if not n:
+        return A
+
+    # These dense views have equal byte lengths. Overlap requires copying B
+    # before any tile writes to A, e.g. when B is A.t().
+    if (
+        A.ndim == 2
+        and not b.is_contiguous()
+        and b.stride() == (1, A.size(0))
+        and not b.is_neg()
+        and abs(A.data_ptr() - b.data_ptr()) >= A.nbytes
+    ):
+        rows, cols = A.shape
+        tile = 32
+        grid = (triton.cdiv(rows, tile), triton.cdiv(cols, tile))
+        _add_relu_transposed_rhs_kernel[grid](
+            A,
+            b,
+            rows,
+            cols,
+            float(alpha),
+            TILE=tile,
+            FULL_TILES=rows % tile == 0 and cols % tile == 0,
+        )
+    else:
+        b = b.contiguous()
         _add_relu_kernel[(triton.cdiv(n, 1024),)](A, b, A, n, float(alpha), BLOCK=1024)
     return A
 
