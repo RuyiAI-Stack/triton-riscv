@@ -35,6 +35,32 @@ def irshift_kernel(
     tl.store(out_ptr + offsets, x >> y, mask=mask)
 
 
+@triton.jit
+def irshift_transposed_kernel(
+    x_ptr,
+    y_ptr,
+    rows,
+    cols,
+    TILE: tl.constexpr,
+    FULL_TILES: tl.constexpr,
+):
+    col = tl.program_id(0).to(tl.int64) * TILE + tl.arange(0, TILE)
+    row = tl.program_id(1).to(tl.int64) * TILE + tl.arange(0, TILE)
+    # Load each tile along its contiguous dimension. Only transpose the RHS tile.
+    x_ptrs = x_ptr + col[:, None] * rows + row[None, :]
+    y_ptrs = y_ptr + row[:, None] * cols + col[None, :]
+    if FULL_TILES:
+        x = tl.load(x_ptrs)
+        y = tl.load(y_ptrs)
+        tl.store(x_ptrs, x >> tl.trans(y))
+    else:
+        x_mask = (col[:, None] < cols) & (row[None, :] < rows)
+        y_mask = (row[:, None] < rows) & (col[None, :] < cols)
+        x = tl.load(x_ptrs, mask=x_mask, other=0)
+        y = tl.load(y_ptrs, mask=y_mask, other=0)
+        tl.store(x_ptrs, x >> tl.trans(y), mask=x_mask)
+
+
 def __irshift__(self: torch.Tensor, other) -> torch.Tensor:
     """In-place elementwise arithmetic right shift: self >>= other."""
     if self.dtype not in _INT_DTYPES:
@@ -59,6 +85,28 @@ def __irshift__(self: torch.Tensor, other) -> torch.Tensor:
 
     if self.is_contiguous():
         irshift_kernel[grid](self, B_c, self, n_elements, BLOCK_SIZE=BLOCK_SIZE)
+        return self
+
+    # Both views are dense and equally sized here. Overlapping byte ranges
+    # need the temporary below so writes never clobber unread shift counts.
+    if (
+        self.ndim == 2
+        and self.stride() == (1, self.size(0))
+        and not self.is_neg()
+        and abs(self.data_ptr() - B_c.data_ptr()) >= self.nbytes
+    ):
+        rows, cols = self.shape
+        tile = 32
+        tile_grid = (triton.cdiv(cols, tile), triton.cdiv(rows, tile))
+        irshift_transposed_kernel[tile_grid](
+            self,
+            B_c,
+            rows,
+            cols,
+            TILE=tile,
+            FULL_TILES=rows % tile == 0 and cols % tile == 0,
+        )
+        torch.autograd.graph.increment_version(self)
         return self
 
     tmp = self.contiguous()
