@@ -1,4 +1,5 @@
 import math
+import os
 
 import torch
 import torch.nn.functional as F
@@ -788,6 +789,20 @@ def scaled_dot_product_attention_forward(
     scale=None,
     enable_gqa=False,
 ):
+    if (
+        os.getenv("TRITON_RISCV_K3_PACKED_ATTENTION") == "1"
+        and attn_mask is None
+        and dropout_p == 0.0
+        and not is_causal
+        and scale is None
+        and not enable_gqa
+    ):
+        from ._k3_packed_attention import try_k3_packed_decode
+
+        packed = try_k3_packed_decode(query, key, value)
+        if packed is not None:
+            return packed
+
     # shape constraints
     HEAD_DIM_Q, HEAD_DIM_K = query.shape[-1], key.shape[-1]
     # when v is in float8_e5m2 it is transposed.
@@ -1050,7 +1065,7 @@ class ScaleDotProductAttention(torch.autograd.Function):
             attn_mask,
             dropout_p,
             is_causal,
-            sm_scale,
+            scale,
             enable_gqa,
         )
 
