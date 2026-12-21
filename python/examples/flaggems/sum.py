@@ -1,4 +1,5 @@
 import math
+import os
 from functools import reduce
 
 import torch
@@ -40,6 +41,30 @@ def sum_kernel_1(inp, mid, M, BLOCK_SIZE: tl.constexpr):
 
 
 @triton.jit
+def sum_kernel_1_fp32_loop(
+    inp,
+    mid,
+    M,
+    CHUNK_SIZE: tl.constexpr,
+    BLOCK_SIZE: tl.constexpr,
+    FULL_CHUNKS: tl.constexpr,
+):
+    pid = tl.program_id(0).to(tl.int64)
+    offsets = pid * CHUNK_SIZE + tl.arange(0, BLOCK_SIZE).to(tl.int64)
+    acc = tl.zeros((BLOCK_SIZE,), dtype=tl.float32)
+
+    for start in range(0, CHUNK_SIZE, BLOCK_SIZE):
+        chunk_offsets = offsets + start
+        if FULL_CHUNKS:
+            values = tl.load(inp + chunk_offsets)
+        else:
+            values = tl.load(inp + chunk_offsets, mask=chunk_offsets < M, other=0.0)
+        acc += values
+
+    tl.store(mid + pid, tl.sum(acc, axis=0))
+
+
+@triton.jit
 def sum_kernel_2(mid, out, mid_size, BLOCK_MID: tl.constexpr):
     if tl.constexpr(mid.dtype.element_ty == tl.float16) or tl.constexpr(
         mid.dtype.element_ty == tl.bfloat16
@@ -56,41 +81,73 @@ def sum_kernel_2(mid, out, mid_size, BLOCK_MID: tl.constexpr):
     tl.store(out, sum_val)
 
 
-def sum(inp, *, dtype=None):
-    inp = inp.contiguous()
-    M = inp.numel()
+def _sum_full(
+    inp: torch.Tensor,
+    out: torch.Tensor | None,
+    dtype: torch.dtype | None,
+) -> torch.Tensor:
+    try_native = None
+    if os.getenv("TRITON_RISCV_K3_RVV_SUM") == "1":
+        from ._k3_rvv_sum import can_use_k3_rvv_sum, try_k3_rvv_sum
+
+        if can_use_k3_rvv_sum(inp, out, dtype):
+            try_native = try_k3_rvv_sum
+
+    if try_native is None:
+        inp = inp.contiguous()
     if dtype is None:
         dtype = inp.dtype
         if dtype is torch.bool:
             inp = inp.to(torch.int64)
             dtype = torch.int64
-    block_size = triton.next_power_of_2(math.ceil(math.sqrt(M)))
-    mid_size = triton.cdiv(M, block_size)
+
+    result = out if out is not None else torch.empty([], dtype=dtype, device=inp.device)
+
+    M = inp.numel()
+    if M == 0:
+        return zero_(result)
+    if try_native is not None and try_native(inp, result, M):
+        return result
+
+    use_loop = (
+        inp.dtype is torch.float32
+        and inp.device.type == "cpu"
+        and dtype is torch.float32
+        and result.dtype is torch.float32
+        and M >= 65536
+    )
+    if use_loop:
+        # Lane accumulation avoids one horizontal reduction per input vector;
+        # scaling chunks keeps the second-stage partial array bounded.
+        chunk_size = max(4096, triton.next_power_of_2(triton.cdiv(M, 4096)))
+    else:
+        chunk_size = triton.next_power_of_2(math.ceil(math.sqrt(M)))
+
+    mid_size = triton.cdiv(M, chunk_size)
     block_mid = triton.next_power_of_2(mid_size)
-
     mid = torch.empty((mid_size,), dtype=dtype, device=inp.device)
-    out = torch.empty([], dtype=dtype, device=inp.device)
+    if use_loop:
+        sum_kernel_1_fp32_loop[(mid_size,)](
+            inp,
+            mid,
+            M,
+            CHUNK_SIZE=chunk_size,
+            BLOCK_SIZE=256,
+            FULL_CHUNKS=M % chunk_size == 0,
+        )
+    else:
+        sum_kernel_1[(mid_size, 1, 1)](inp, mid, M, chunk_size)
 
-    sum_kernel_1[(mid_size, 1, 1)](inp, mid, M, block_size)
-    sum_kernel_2[(1, 1, 1)](mid, out, mid_size, block_mid)
-    return out
+    sum_kernel_2[(1, 1, 1)](mid, result, mid_size, block_mid)
+    return result
+
+
+def sum(inp, *, dtype=None):
+    return _sum_full(inp, None, dtype)
 
 
 def sum_out(inp, *, dtype=None, out):
-    M = inp.numel()
-    if dtype is None:
-        dtype = inp.dtype
-        if dtype is torch.bool:
-            inp = inp.to(torch.int64)
-            dtype = torch.int64
-    block_size = triton.next_power_of_2(math.ceil(math.sqrt(M)))
-    mid_size = triton.cdiv(M, block_size)
-    block_mid = triton.next_power_of_2(mid_size)
-
-    mid = torch.empty((mid_size,), dtype=dtype, device=inp.device)
-    sum_kernel_1[(mid_size, 1, 1)](inp, mid, M, block_size)
-    sum_kernel_2[(1, 1, 1)](mid, out, mid_size, block_mid)
-    return out
+    return _sum_full(inp, out, dtype)
 
 
 @triton.jit
