@@ -1,3 +1,5 @@
+import os
+
 import torch
 import triton
 import triton.language as tl
@@ -28,6 +30,7 @@ def bmm_kernel(
     DIVISIBLE_N: tl.constexpr,
     DIVISIBLE_K: tl.constexpr,
     IS_FP64: tl.constexpr = False,
+    IS_CPU_FP16: tl.constexpr = False,
 ):
     pid_b = tl.program_id(2)
     A += pid_b * stride_ab
@@ -103,7 +106,10 @@ def bmm_kernel(
         a_ptrs += TILE_K * stride_ak
         b_ptrs += TILE_K * stride_bk
 
-        o += tl.dot(a, b, allow_tf32=False)
+        if IS_CPU_FP16:
+            o = tl.dot(a, b, o, allow_tf32=False)
+        else:
+            o += tl.dot(a, b, allow_tf32=False)
 
     if DIVISIBLE_M and DIVISIBLE_N:
         mask_c = None
@@ -116,88 +122,92 @@ def bmm_kernel(
     tl.store(o_ptrs, o, mask_c)
 
 
+def _launch_bmm(
+    a: torch.Tensor, b: torch.Tensor, out: torch.Tensor | None
+) -> torch.Tensor:
+    batch, M, K = a.shape
+    _, _, N = b.shape
+    supplied_out = out is not None
+    if out is None:
+        out = torch.empty((batch, M, N), dtype=a.dtype, device=a.device)
+    elif out.shape != (batch, M, N):
+        raise ValueError("Output shape mismatch")
+
+    result = out
+    if os.getenv("TRITON_RISCV_K3_BMM") == "1":
+        from ._k3_bmm import overlaps, try_k3_bmm
+
+        if supplied_out and (out.is_neg() or overlaps(out, a) or overlaps(out, b)):
+            out = torch.empty(out.shape, dtype=out.dtype, device=out.device)
+        elif try_k3_bmm(a, b, out):
+            return out
+
+        a = a.resolve_neg()
+        b = b.resolve_neg()
+
+    is_cpu_fp16 = (
+        a.device.type == "cpu" and a.dtype == b.dtype == out.dtype == torch.float16
+    )
+
+    if is_cpu_fp16:
+        group_m = 1
+        # Use the wider K tile only when it is unmasked and leaves enough work for eight threads.
+        if (
+            K >= 256
+            and M % 64 == N % 64 == K % 256 == 0
+            and batch * (M // 64) * (N // 64) >= 8
+        ):
+            tile_m, tile_n, tile_k = 64, 64, 256
+        else:
+            tile_m = 32
+            tile_n = 16 if N <= 16 else 32
+            tile_k = 64 if K >= 64 and K % 64 == 0 else 32
+    else:
+        tile_m, tile_n, tile_k = 128, 128, 32
+        group_m = 8
+    grid = (
+        triton.cdiv(M, tile_m),
+        triton.cdiv(N, tile_n),
+        batch,
+    )
+    bmm_kernel[grid](
+        a,
+        b,
+        out,
+        M,
+        N,
+        K,
+        a.stride(0),
+        a.stride(1),
+        a.stride(2),
+        b.stride(0),
+        b.stride(1),
+        b.stride(2),
+        out.stride(0),
+        out.stride(1),
+        out.stride(2),
+        TILE_M=tile_m,
+        TILE_N=tile_n,
+        TILE_K=tile_k,
+        GROUP_M=group_m,
+        DIVISIBLE_M=(M % tile_m == 0),
+        DIVISIBLE_N=(N % tile_n == 0),
+        DIVISIBLE_K=(K % tile_k == 0),
+        IS_FP64=(a.dtype == torch.float64),
+        IS_CPU_FP16=is_cpu_fp16,
+    )
+    if result is not out:
+        result.copy_(out)
+    return result
+
+
 def bmm(A, B):
     assert A.shape[0] == B.shape[0], "Batch dim mismatch"
     assert A.shape[2] == B.shape[1], "K dim mismatch"
-    batch, M, K = A.shape
-    _, _, N = B.shape
-    out = torch.empty((batch, M, N), dtype=A.dtype, device=A.device)
-
-    TILE_M = 128
-    TILE_N = 128
-    TILE_K = 32
-    GROUP_M = 8
-    grid = (
-        triton.cdiv(M, TILE_M),
-        triton.cdiv(N, TILE_N),
-        batch,
-    )
-    bmm_kernel[grid](
-        A,
-        B,
-        out,
-        M,
-        N,
-        K,
-        A.stride(0),
-        A.stride(1),
-        A.stride(2),
-        B.stride(0),
-        B.stride(1),
-        B.stride(2),
-        out.stride(0),
-        out.stride(1),
-        out.stride(2),
-        TILE_M=TILE_M,
-        TILE_N=TILE_N,
-        TILE_K=TILE_K,
-        GROUP_M=GROUP_M,
-        DIVISIBLE_M=(M % TILE_M == 0),
-        DIVISIBLE_N=(N % TILE_N == 0),
-        DIVISIBLE_K=(K % TILE_K == 0),
-        IS_FP64=(A.dtype == torch.float64),
-    )
-    return out
+    return _launch_bmm(A, B, None)
 
 
 def bmm_out(A, B, out):
-    assert A.shape[0] == B.shape[0] == out.shape[0], "Batch dim mismatch"
+    assert A.shape[0] == B.shape[0], "Batch dim mismatch"
     assert A.shape[2] == B.shape[1], "K dim mismatch"
-    batch, M, K = A.shape
-    _, _, N = B.shape
-
-    TILE_M = 128
-    TILE_N = 128
-    TILE_K = 32
-    GROUP_M = 8
-    grid = (
-        triton.cdiv(M, TILE_M),
-        triton.cdiv(N, TILE_N),
-        batch,
-    )
-    bmm_kernel[grid](
-        A,
-        B,
-        out,
-        M,
-        N,
-        K,
-        A.stride(0),
-        A.stride(1),
-        A.stride(2),
-        B.stride(0),
-        B.stride(1),
-        B.stride(2),
-        out.stride(0),
-        out.stride(1),
-        out.stride(2),
-        TILE_M=TILE_M,
-        TILE_N=TILE_N,
-        TILE_K=TILE_K,
-        GROUP_M=GROUP_M,
-        DIVISIBLE_M=(M % TILE_M == 0),
-        DIVISIBLE_N=(N % TILE_N == 0),
-        DIVISIBLE_K=(K % TILE_K == 0),
-        IS_FP64=(A.dtype == torch.float64),
-    )
-    return out
+    return _launch_bmm(A, B, out)
