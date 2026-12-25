@@ -24,7 +24,7 @@ _OUT_DTYPE_ERROR = "Unsupported out_dtype for _scaled_mm_v2"
 _CONTRACTION_DIM_ERROR = "contraction_dim is only supported for batched operands"
 
 # The CPU backend lowers only fp8e4nv pointers (supported_fp8_dtypes in
-# backends/triton_shared/compiler.py); every other fp8 variant must be staged
+# backends/riscv/compiler.py); every other fp8 variant must be staged
 # to fp16 before the operands reach Triton.
 _NATIVE_FP8_DTYPES = (torch.float8_e4m3fn,)
 

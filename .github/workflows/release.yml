@@ -181,6 +181,21 @@ jobs:
           fi
           ./scripts/release.sh "${{ steps.vars.outputs.py_tag }}" "${{ matrix.target_arch }}"
 
+      - name: Verify the installed wheel
+        env:
+          WHEEL_DIR: ${{ steps.vars.outputs.wheel_dir }}
+        run: |
+          set -euo pipefail
+          python3 -m venv "$RUNNER_TEMP/triton-riscv-smoke"
+          py="$RUNNER_TEMP/triton-riscv-smoke/bin/python"
+          if [[ "${{ matrix.arch }}" == "riscv64" ]]; then
+            "$py" -m pip install torch --index-url https://ruyirepo.ruyicommunity.cn/pypi/simple
+          else
+            "$py" -m pip install torch --index-url https://download.pytorch.org/whl/cpu
+          fi
+          "$py" -m pip install --no-deps --force-reinstall "$WHEEL_DIR"/*.whl
+          "$py" scripts/check-wheel.py
+
       # Also on pull requests, where nothing is published: this is how a change
       # to the packaging gets tested on real hardware before it lands.
       - name: Upload build artifact
