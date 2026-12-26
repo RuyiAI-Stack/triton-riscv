@@ -602,6 +602,8 @@ def _riscv_tune_args(options=None) -> list[str]:
 
 def _optimize_riscv_llir(llir: str, target_triple: str, options=None) -> str:
     """Run the LLVM O3 middle end for an explicit RISC-V target."""
+    if getattr(options, "allow_fp_reassoc", False):
+        llir = _enable_fadd_reassociation(llir)
     features = _riscv_target_features(options)
     with tempfile.TemporaryDirectory() as tmpdir:
         src_path = os.path.join(tmpdir, "kernel.ll")
