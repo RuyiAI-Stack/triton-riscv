@@ -139,8 +139,6 @@ def main():
     csv_path = Path(args.csv)
     if not csv_path.is_absolute():
         csv_path = repo_root / csv_path
-    csv_path.parent.mkdir(parents=True, exist_ok=True)
-    csv_path.write_text("")
 
     env = os.environ.copy()
     buddy_dir = Path(env.get("BUDDY_DIR", repo_root.parent / "buddy-mlir"))
@@ -162,7 +160,8 @@ def main():
     env["TORCH_NUM_THREADS"] = str(benchmark_threads)
     env.setdefault("TRITON_RISCV_OPENMP_THREADS", str(benchmark_threads))
 
-    scripts = sorted(perf_dir.glob("test_performance_*.py"))
+    candidates = perf_dir.glob("test_performance_*.py")
+    scripts = sorted(script for script in candidates if script.is_file())
     if args.cases:
         requested = {
             case if case.startswith("test_performance_") else f"test_performance_{case}"
@@ -176,6 +175,14 @@ def main():
         if missing:
             print(f"Missing benchmark case(s): {', '.join(missing)}", file=sys.stderr)
             return 2
+
+    if not scripts:
+        print("No benchmark scripts found.", file=sys.stderr)
+        return 2
+
+    # Only reset the report once the complete case selection is valid.
+    csv_path.parent.mkdir(parents=True, exist_ok=True)
+    csv_path.write_text("")
 
     failures = []
     print_table_header(len(scripts), csv_path)
