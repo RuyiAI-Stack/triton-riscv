@@ -252,6 +252,9 @@ def _generate_runner(
         raise ValueError("grid must contain one to three non-negative dimensions")
     grid = grid + (1,) * (3 - len(grid))
     expected = expected or {}
+    for name in expected:
+        if not signature.get(name, "").startswith("*"):
+            raise ValueError(f"No output buffer named {name!r} in signature")
 
     declarations = []
     extern_types = []
@@ -308,9 +311,10 @@ def _generate_runner(
                     f"  const {c_type} expected_{index}[{storage_size}] = {{{expected_init}}};"
                 )
                 if c_type in ("float", "double"):
+                    # NaN fails the <= check but would also fail a > check.
                     condition = (
                         f"double diff = (double)arg_{index}[i] - expected_{index}[i]; "
-                        f"if (diff < 0) diff = -diff; if (diff > {atol:.17g})"
+                        f"if (diff < 0) diff = -diff; if (!(diff <= {atol:.17g}))"
                     )
                 else:
                     condition = f"if (arg_{index}[i] != expected_{index}[i])"

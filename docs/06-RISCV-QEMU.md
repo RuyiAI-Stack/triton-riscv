@@ -144,7 +144,11 @@ Common signatures are inferred from the values: Python float buffers become `*fp
 
 For integration into another Python application without a command-line interface, use `compile_kernel_to_elf` or `compile_and_run_kernel` with the same arguments.
 
-Python buffers are embedded into the automatically generated temporary runner. The optional `expected` mapping enables output verification inside QEMU; a mismatch produces a nonzero exit status. The data, grid, constexprs, and expected output are kernel-specific and are the only parts each kernel must provide.
+Python buffers are embedded into the automatically generated temporary runner.
+Each key in the optional `expected` mapping must name a pointer argument.
+The runner checks those buffers inside QEMU and exits with a nonzero status
+on a mismatch. Integer results must match exactly. Floating-point results
+must have an absolute error at most `atol`. A NaN result fails this check.
 
 The automatic runner currently supports:
 
