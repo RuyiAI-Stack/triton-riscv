@@ -1,4 +1,5 @@
 import pytest
+import numpy as np
 import torch
 import torch.nn.functional as F
 
@@ -96,6 +97,50 @@ def test_scaled_dot_product_attention(batch, nheads, seqlen, headdim):
     tri = scaled_dot_product_attention(q, k, v, is_causal=False)
 
     torch.testing.assert_close(tri, ref, rtol=1e-4, atol=1e-4)
+
+
+@pytest.mark.parametrize("length", [1024, 2049, 4096, 8192])
+def test_scaled_dot_product_attention_fp16_decode(length):
+    torch.manual_seed(37)
+    q = torch.randn(1, 8, 1, 128, dtype=torch.float16)
+    k = torch.randn(1, 8, length, 128, dtype=torch.float16)
+    v = torch.randn_like(k)
+    qn, kn, vn = (tensor.numpy().astype(np.float64) for tensor in (q, k, v))
+    scores = np.einsum("bhqd,bhkd->bhqk", qn, kn, optimize=False) / (128**0.5)
+    probabilities = np.exp(scores - scores.max(axis=-1, keepdims=True))
+    probabilities /= probabilities.sum(axis=-1, keepdims=True)
+    expected = torch.from_numpy(
+        np.einsum("bhqk,bhkd->bhqd", probabilities, vn, optimize=False).astype(
+            np.float16
+        )
+    )
+
+    actual = scaled_dot_product_attention(q, k, v)
+
+    torch.testing.assert_close(actual, expected, rtol=1e-2, atol=1e-2)
+
+
+@pytest.mark.parametrize("causal", [False, True])
+def test_scaled_dot_product_attention_decode_explicit_scale(causal):
+    torch.manual_seed(19)
+    q = torch.randn(1, 2, 1, 32, dtype=torch.float16)
+    k = torch.randn(1, 2, 65, 32, dtype=torch.float16)
+    v = torch.randn_like(k)
+    qn, kn, vn = (tensor.numpy().astype(np.float64) for tensor in (q, k, v))
+    scores = np.einsum("bhqd,bhkd->bhqk", qn, kn, optimize=False) * 0.125
+    if causal:
+        scores[..., 1:] = -np.inf
+    probabilities = np.exp(scores - scores.max(axis=-1, keepdims=True))
+    probabilities /= probabilities.sum(axis=-1, keepdims=True)
+    expected = torch.from_numpy(
+        np.einsum("bhqk,bhkd->bhqd", probabilities, vn, optimize=False).astype(
+            np.float16
+        )
+    )
+
+    actual = scaled_dot_product_attention(q, k, v, is_causal=causal, scale=0.125)
+
+    torch.testing.assert_close(actual, expected, rtol=1e-2, atol=1e-2)
 
 
 @pytest.mark.parametrize("batch", [1, 2])
