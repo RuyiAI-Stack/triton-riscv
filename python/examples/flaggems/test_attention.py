@@ -175,6 +175,52 @@ def test_scaled_dot_product_attention_forward(batch, nheads, seqlen, headdim):
     torch.testing.assert_close(tri, ref, rtol=1e-4, atol=1e-4)
 
 
+@pytest.mark.parametrize("dtype", [torch.float32, torch.float16])
+def test_scaled_dot_product_attention_decode_bool_mask(dtype):
+    q = torch.zeros(1, 1, 1, 16, dtype=dtype)
+    k = torch.zeros(1, 1, 2, 16, dtype=dtype)
+    v = torch.empty_like(k)
+    v[:, :, 0] = 2
+    v[:, :, 1] = 8
+    mask = torch.tensor([[[[True, False]]]])
+
+    out = scaled_dot_product_attention(q, k, v, attn_mask=mask)
+
+    torch.testing.assert_close(out, v[:, :, :1])
+
+
+@pytest.mark.parametrize("boolean", [True, False])
+def test_scaled_dot_product_attention_broadcast_mask(boolean):
+    torch.manual_seed(0)
+    q = torch.randn(2, 2, 3, 16, requires_grad=True)
+    k = torch.randn(2, 2, 35, 16, requires_grad=True)
+    v = torch.randn_like(k, requires_grad=True)
+    # One empty row and one whose first visible key is in a later tile.
+    if boolean:
+        mask = torch.rand(3, 35) > 0.5
+        mask[0] = False
+        mask[1] = torch.arange(35) >= 32
+    else:
+        mask = torch.randn(2, 1, 35, 3).transpose(-1, -2)
+        mask[:, :, 0] = -torch.inf
+        mask[:, :, 1, :32] = -torch.inf
+
+    # Avoid small FP32 reference matmuls on K3 (see #160).
+    ref = F.scaled_dot_product_attention(
+        q.double(),
+        k.double(),
+        v.double(),
+        attn_mask=mask if boolean else mask.double(),
+    ).float()
+    out = scaled_dot_product_attention(q, k, v, attn_mask=mask)
+    torch.testing.assert_close(out, ref, rtol=1e-4, atol=1e-4)
+
+    grad = torch.randn_like(ref)
+    expected = torch.autograd.grad(ref, (q, k, v), grad)
+    actual = torch.autograd.grad(out, (q, k, v), grad)
+    torch.testing.assert_close(actual, expected, rtol=1e-3, atol=1e-3)
+
+
 @pytest.mark.parametrize("scale", [None, 0.1, 0.5])
 def test_scaled_dot_product_attention_scale(scale):
     torch.manual_seed(0)
