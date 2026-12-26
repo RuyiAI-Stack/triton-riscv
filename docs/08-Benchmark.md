@@ -61,6 +61,10 @@ To choose a CSV path:
 python python/performance/run_all.py matmul --csv artifacts/performance/matmul.csv
 ```
 
+The runner starts a fresh CSV for each valid selection. If a requested case
+is missing or no benchmark scripts are found, it exits with status 2 and
+leaves the output path untouched.
+
 By default PyTorch uses its normal CPU thread settings, which may use many CPU
 threads through ATen, OpenMP, MKL, or oneDNN depending on the local build. To run
 a single-threaded PyTorch CPU baseline:
