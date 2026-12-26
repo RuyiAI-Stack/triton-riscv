@@ -4,7 +4,7 @@ import torch
 from .sum import sum, sum_dim, sum_dim_out, sum_out
 
 
-@pytest.mark.parametrize("shape", [(512,), (1023,), (1024,)])
+@pytest.mark.parametrize("shape", [(0,), (1,), (512,), (1023,), (1024,)])
 def test_sum(shape):
     torch.manual_seed(0)
     x = torch.randn(shape, dtype=torch.float32, device="cpu")
@@ -15,16 +15,44 @@ def test_sum(shape):
     torch.testing.assert_close(tri, ref, rtol=1e-4, atol=1e-4)
 
 
-@pytest.mark.parametrize("shape", [(512,), (1024,)])
+@pytest.mark.parametrize("shape", [(0,), (1,), (512,), (1024,)])
 def test_sum_out(shape):
     torch.manual_seed(0)
     x = torch.randn(shape, dtype=torch.float32, device="cpu")
 
     ref = torch.sum(x)
-    out = torch.empty((), dtype=torch.float32, device="cpu")
+    out = torch.full((), 42.0, dtype=torch.float32, device="cpu")
     sum_out(x, out=out)
 
     torch.testing.assert_close(out, ref, rtol=1e-4, atol=1e-4)
+
+
+@pytest.mark.parametrize("size", [(1024, 1024), (65536 + 37,)])
+def test_sum_large_fp32_includes_all_elements(size: tuple[int, ...]) -> None:
+    x = torch.ones(size, dtype=torch.float32, device="cpu") / 8
+    x.reshape(-1)[-37:] += 1
+
+    ref = torch.sum(x.to(torch.float64)).to(x.dtype)
+    tri = sum(x)
+
+    torch.testing.assert_close(tri, ref, rtol=0, atol=0)
+    x.reshape(-1)[-1] = float("nan")
+    assert torch.isnan(sum(x))
+
+
+def test_sum_out_large_strided_input_uses_logical_elements() -> None:
+    size = 65536 + 37
+    storage = torch.full((2 * size,), 1024.0, dtype=torch.float32, device="cpu")
+    storage[::2] = 1 / 8
+    x = storage[::2]
+    assert not x.is_contiguous()
+    ref = torch.sum(x.to(torch.float64)).to(x.dtype)
+    out = torch.empty((), dtype=torch.float32, device="cpu")
+
+    result = sum_out(x, out=out)
+
+    assert result is out
+    torch.testing.assert_close(out, ref, rtol=0, atol=0)
 
 
 @pytest.mark.parametrize("shape", [(16, 32), (8, 128), (4, 256)])
