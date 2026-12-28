@@ -372,7 +372,7 @@ def compile_to_elf(
     import tempfile
 
     import triton
-    from triton.backends.compiler import GPUTarget
+    from .target import host_target
 
     toolchain = toolchain or RiscvToolchain.from_env()
     updates = {
@@ -383,7 +383,7 @@ def compile_to_elf(
     previous = {name: os.environ.get(name) for name in updates}
     os.environ.update(updates)
     try:
-        compiled = triton.compile(source, target=GPUTarget("cpu", 0, 0))
+        compiled = triton.compile(source, target=host_target())
     finally:
         for name, value in previous.items():
             if value is None:

@@ -1,0 +1,24 @@
+--- a/python/triton/runtime/driver.py
++++ b/python/triton/runtime/driver.py
+@@ -1,6 +1,7 @@
+ from __future__ import annotations
+
+ import os
++import warnings
+
+ from ..backends import backends, DriverBase
+
+@@ -8,6 +9,13 @@
+ def _create_driver() -> DriverBase:
+     selected = os.environ.get("TRITON_DEFAULT_BACKEND", None)
+     if selected:
++        if selected not in backends:
++            owners = [name for name, backend in backends.items()
++                      if selected in getattr(backend.driver, "deprecated_selectors", ())]
++            if len(owners) == 1:
++                warnings.warn(f"TRITON_DEFAULT_BACKEND={selected} is deprecated; use {owners[0]}",
++                              DeprecationWarning, stacklevel=2)
++                selected = owners[0]
+         if selected not in backends:
+             raise RuntimeError(f"Unknown backend device '{selected}'. Available backends: {list(backends.keys())}")
+         driver = backends[selected].driver

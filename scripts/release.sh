@@ -103,6 +103,9 @@ cleanup() {
     if [ -e "${CONTAINER_TRITON_DIR}/build" ]; then
         chown -R "${HOST_UID}:${HOST_GID}" "${CONTAINER_TRITON_DIR}/build"
     fi
+    if [ -e "${CONTAINER_PLUGIN_DIR}/backend/bin" ]; then
+        chown -R "${HOST_UID}:${HOST_GID}" "${CONTAINER_PLUGIN_DIR}/backend/bin"
+    fi
     exit "${status}"
 }
 trap cleanup EXIT INT TERM
@@ -179,6 +182,8 @@ rm -rf "${CONTAINER_TRITON_DIR}/build"
 
 "${CONTAINER_PLUGIN_DIR}/scripts/build.sh"
 
+bash "${CONTAINER_PLUGIN_DIR}/scripts/stage-wheel-launcher.sh" "${CONTAINER_PLUGIN_DIR}/backend/bin"
+
 # The wheel cannot hold symlinks, so materialise the LLVM tools before packaging.
 for tool in opt mlir-translate buddy-llc llvm-objdump llvm-readobj buddy-opt buddy-translate; do
     if [ -L "${CONTAINER_PLUGIN_DIR}/backend/bin/${tool}" ]; then
@@ -203,10 +208,10 @@ cd "${CONTAINER_TRITON_DIR}"
 strip --strip-all \
     "${CONTAINER_TRITON_DIR}"/python/triton/_C/libtriton.so \
     "${CONTAINER_TRITON_DIR}"/build/lib.*/triton/_C/libtriton.so \
-    "${CONTAINER_TRITON_DIR}"/build/lib.*/triton/backends/triton_shared/bin/triton-shared-opt
+    "${CONTAINER_TRITON_DIR}"/build/lib.*/triton/backends/riscv/bin/triton-shared-opt
 
 # The wheel carries Triton, the plugin built into libtriton.so, and the backend
-# under triton/backends/triton_shared -- all of it from the tree build.sh just
+# under triton/backends/riscv -- all of it from the tree build.sh just
 # populated, so nothing is rebuilt here.
 rm -rf "${CONTAINER_OUTPUT_DIR}"
 mkdir -p "${CONTAINER_OUTPUT_DIR}"

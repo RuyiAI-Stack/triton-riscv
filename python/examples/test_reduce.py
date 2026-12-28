@@ -2,7 +2,6 @@ import torch
 import pytest
 import math
 import triton
-from triton.backends.compiler import GPUTarget
 import triton.language as tl
 
 
@@ -52,7 +51,7 @@ def test(device):
         },
         constexprs={"BLOCK_SIZE": 32},
     )
-    ret = triton.compile(src, target=GPUTarget(device, 0, 0))
+    ret = triton.compile(src, target=triton.runtime.driver.active.get_current_target())
     print(ret.asm["ttir"])
     print(ret.asm["ttsharedir"])
     print(ret.asm["llir"])

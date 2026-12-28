@@ -1,7 +1,7 @@
 import pytest
 import torch
 import triton
-from triton.backends.triton_shared import driver as cpu_driver
+from triton.backends.riscv import driver as cpu_driver
 
 from test_vec_add import add_kernel
 

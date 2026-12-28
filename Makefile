@@ -31,4 +31,4 @@ lit:
 	bash -c 'source scripts/env.sh && cmake --build "$(LIT_DIR)" --target check-triton-shared-lit-tests'
 
 clean:
-	rm -rf triton/build
+	rm -rf triton/build backend/bin

@@ -17,7 +17,7 @@ from pathlib import Path
 
 def export_kernel(fn, signature, constexprs, grid, symbol, output, math_accuracy=None):
     from triton.backends.compiler import GPUTarget
-    from triton.backends.triton_shared.contract import export_contract
+    from triton.backends.riscv.contract import export_contract
     from triton.compiler import ASTSource
 
     artifact = export_contract(
@@ -34,8 +34,8 @@ def export_kernel(fn, signature, constexprs, grid, symbol, output, math_accuracy
 
 def frontend_identity():
     from triton._C import libtriton
-    from triton.backends.triton_shared import contract
-    from triton.backends.triton_shared.paths import _get_triton_shared_opt_path
+    from triton.backends.riscv import contract
+    from triton.backends.riscv.paths import _get_triton_shared_opt_path
 
     def sha(path):
         with Path(path).open("rb") as stream:

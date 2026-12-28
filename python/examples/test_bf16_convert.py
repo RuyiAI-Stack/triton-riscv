@@ -9,7 +9,7 @@ import triton
 import triton.language as tl
 
 from test_utils import get_llvm_bin_path
-from triton.backends.triton_shared.riscv import DEFAULT_LLC_FEATURES, DEFAULT_TRIPLE
+from triton.backends.riscv.riscv import DEFAULT_LLC_FEATURES, DEFAULT_TRIPLE
 
 BLOCK = 64
 

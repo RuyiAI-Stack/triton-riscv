@@ -59,7 +59,7 @@ fi
 
 if [[ -z "${TRITON_SHARED_OPT_PATH:-}" ]]; then
   _candidate_triton_shared_opt_paths=(
-    "${BUILD_DIR}/third_party/triton_shared/tools/triton-shared-opt/triton-shared-opt"
+    "${BUILD_DIR}/third_party/riscv/tools/triton-shared-opt/triton-shared-opt"
   )
   for _candidate_triton_shared_opt_path in "${_candidate_triton_shared_opt_paths[@]}"; do
     if [[ -n "${_candidate_triton_shared_opt_path}" && -x "${_candidate_triton_shared_opt_path}" ]]; then

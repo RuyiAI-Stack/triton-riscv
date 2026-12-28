@@ -74,18 +74,75 @@ make build    # builds Triton and installs the backend
 make test     # the plugin's lit tests and the example suite
 ```
 
-### Test the installation
+### Selecting a provider
 
-`scripts/env.sh` exports what the backend and the lit tests need to find the toolchains and the
-staged `triton-shared-opt`, so source it before running anything by hand.
+The wheel installs the `riscv` Triton entry point. Its JIT compiler emits
+`GPUTarget("riscv", 0, 0)`. Kernel arguments and results are ordinary PyTorch
+CPU tensors. Install a CPU-capable PyTorch build for your interpreter before
+running the GEMM below; install the Triton-RISCV wheel in that same environment.
+
+Choose a wheel whose platform tag pip accepts. In particular, a
+`manylinux_2_39_riscv64` wheel requires glibc 2.39 or later. On older hosts
+such as an SG2044 running glibc 2.38, build on the host with its own C++
+runtime. After the source build, package the existing build tree with
+`python setup.py bdist_wheel --skip-build` from the Triton frontend checkout
+and install the resulting `linux_riscv64` wheel in the same environment.
+Keep the plugin directory and staged backend tools used for the build when
+packaging. Native Linux wheels rely on the host ABI used to build them.
+
+To select the provider explicitly, set the selector before starting Python:
 
 ```sh
-source scripts/env.sh
-python3 -c "import triton; print(triton.__version__, triton.runtime.driver.active.get_current_target())"
+export TRITON_DEFAULT_BACKEND=riscv
+python -c "import triton; print(triton.runtime.driver.active.get_current_target())"
 ```
 
-On RISC-V it prints `3.9.0 GPUTarget(backend='cpu', arch=0, warp_size=0)`; on RISC-V with an AMD GPU
-it prints `3.9.0 GPUTarget(backend='hip', arch='gfx942', warp_size=64)`, with the GPU's own arch.
+With the selector unset, the driver first checks the host architecture.
+It can activate on a RISC-V host when no active generic `cpu` driver takes
+precedence and PyTorch reports no available CUDA/ROCm GPU. Without PyTorch
+the driver can still activate. An explicit RISC-V selector bypasses these
+automatic probes. For a source build, `source scripts/env.sh` sets development
+tool paths. The installed release wheel carries the tools for serial JIT
+execution, including a linker for systems without a host C++ compiler or Python
+development headers (`Python.h`). OpenMP grid launches and sanitizer builds use
+the host C++ toolchain and Python development headers.
+
+#### Migrating existing callers
+
+For the transition release, the wheel accepts `TRITON_DEFAULT_BACKEND=triton_shared`
+and forwards old Python imports to the same modules under `triton.backends.riscv`.
+Python emits `DeprecationWarning`; use `python -Wd` to display these warnings.
+A separately registered `triton_shared` provider keeps its own selector and
+imports. The compatibility spelling does not register an additional compiler.
+
+- For FlagGems CPU integrations, update imports to `triton.backends.riscv`
+  and keep tensor allocation on `cpu`. Select `riscv` explicitly when the
+  process also uses a generic CPU or GPU provider.
+- For BOSCAME FPGA tools, import `export_contract` from
+  `triton.backends.riscv.contract`. Keep the explicit `boscame` AOT target.
+- For third-party kernels, update `triton.backends.triton_shared.*` imports
+  and module invocations to `triton.backends.riscv.*`. Obtain the JIT target
+  from the selected driver when calling `triton.compile` explicitly.
+- For source environments, activate the intended venv or set `PYTHON` before
+  sourcing `scripts/env.sh`. The helper checks entry-point metadata, or the
+  plugin directories in in-tree discovery mode, without importing Triton.
+  It translates the legacy selector only when the RISC-V registration is
+  visible and no independent legacy registration is present.
+
+The MLIR executable remains `triton-shared-opt`. Its `TRITON_SHARED_OPT_PATH`
+override, other `TRITON_SHARED_*` settings and internal launcher cache names
+remain valid.
+
+#### Optional PyTorch Inductor integration
+
+On a PyTorch build exposing `triton_provider`, use
+`torch.compile(fn, options={"triton_provider": "riscv"})` for CPU tensors on
+RISC-V. The option accepts `riscv` or `cpu` for CPU tensors, `amd` for ROCm,
+and `nvidia` for CUDA, applying only to its matching device so other devices
+retain their configured code generator. `cpu_backend="triton"` enables
+automatic CPU provider selection, preferring a registered generic `cpu`
+provider. The direct Triton example below also works with a PyTorch build that
+lacks this Inductor option.
 
 ## Quick start
 
@@ -235,8 +292,6 @@ sure the torch you install has AMD support.
 ```sh
 pip install torch   # a build that can use AMD GPUs
 ```
-
-To force the CPU backend, set `TRITON_DEFAULT_BACKEND=triton_shared`.
 
 The wheel does not ship the ROCm runtime: it needs a working ROCm installation and an AMD
 GPU.

@@ -1,4 +1,5 @@
 import hashlib
+import shutil
 import tempfile
 
 import os
@@ -14,7 +15,7 @@ from time import perf_counter_ns
 
 from triton.runtime.cache import get_cache_manager
 from triton.backends.driver import DriverBase
-from triton.backends.compiler import GPUTarget
+from .target import host_target
 from .paths import _get_llvm_bin_path
 
 
@@ -234,40 +235,7 @@ def _generate_launcher(constants, signature, kernel_name):
 #include "ExecutionEngine/CRunnerUtils.h"
 #include "ExecutionEngine/CRunnerUtils.cpp"
 
-// llc lowers scalar f32<->bf16 conversions to compiler-rt/libgcc libcalls
-// (__truncsfbf2 / __extendbfsf2) on every target without native bf16
-// support (x86-64 without avx512bf16, riscv64 without zfbfmin/zvfbfmin).
-// Ubuntu libgcc often does not export them, so define the helpers in the
-// launcher .so.
-//
-// The call sites llc emits pass the argument and read the result as bfloat
-// in the floating-point registers (xmm0 on x86-64, fa0 on riscv64), taking
-// the value from the low 16 bits. An integer prototype mismatches that
-// register class: the helper writes eax/a0 while the caller reads xmm0/fa0
-// and gets whatever the last FP operation left behind
-// (RuyiAI-Stack/triton-riscv#114). Use float prototypes so the helpers
-// traffic in the same register class, carrying the bf16 bits in the low 16
-// bits of the float. __bf16 itself is not an option here: the launcher is
-// built with g++, and g++ 13 (Ubuntu 24.04) has no __bf16 type on riscv64.
-extern "C" float __truncsfbf2(float value) {{
-  uint32_t bits;
-  memcpy(&bits, &value, sizeof(bits));
-  uint32_t lsb = (bits >> 16) & 1u;
-  bits += 0x7fffu + lsb;
-  uint32_t carried = bits >> 16;
-  float out;
-  memcpy(&out, &carried, sizeof(out));
-  return out;
-}}
-
-extern "C" float __extendbfsf2(float value) {{
-  uint32_t bits;
-  memcpy(&bits, &value, sizeof(bits));
-  bits = (bits & 0xffffu) << 16;
-  float out;
-  memcpy(&out, &bits, sizeof(out));
-  return out;
-}}
+#include "ExecutionEngine/BFloatSupport.h"
 
 extern "C" {{
   // Pointer type (=Memref) becomes int64_t + MemRef struct
@@ -414,20 +382,43 @@ PyMODINIT_FUNC PyInit___triton_shared_ref_cpu_kernel_launcher(void) {{
 """
 
 
+def _python_include_dir() -> str:
+    if platform.system() == "Windows":
+        return os.path.join(sys.base_prefix, "include")
+    candidate = os.path.join(
+        sys.base_prefix,
+        "include",
+        f"python{sys.version_info.major}.{sys.version_info.minor}",
+    )
+    if os.path.isfile(os.path.join(candidate, "Python.h")):
+        return candidate
+    import sysconfig
+
+    return sysconfig.get_path("include") or candidate
+
+
+def _has_host_python_cxx_toolchain() -> bool:
+    return shutil.which("g++") is not None and os.path.isfile(
+        os.path.join(_python_include_dir(), "Python.h")
+    )
+
+
+def _require_serial_wheel_launch() -> None:
+    if _get_sanitizer_type() or _openmp_enabled() or _get_ordinary_openmp_config("")[1]:
+        raise RuntimeError(
+            "Parallel or sanitizer CPU launch requires g++ on PATH and Python development headers (Python.h)"
+        )
+
+
 def compile_module(launcher_src, kernel_placeholder_name):
     py_version = sys.version_info
+    py_include_dir = _python_include_dir()
     if platform.system() == "Windows":
-        py_include_dir = os.path.join(sys.base_prefix, "include")
         py_lib_dir = os.path.join(sys.base_prefix, "libs")
         py_lib = "{name}{major}{minor}.lib".format(
             name="python", major=py_version.major, minor=py_version.minor
         )
     else:
-        py_include_dir = os.path.join(
-            sys.base_prefix,
-            "include",
-            f"python{sys.version_info.major}.{sys.version_info.minor}",
-        )
         py_lib_dir = os.path.join(sys.base_prefix, "lib")
         py_lib = "{name}{major}.{minor}".format(
             name="python", major=py_version.major, minor=py_version.minor
@@ -679,6 +670,14 @@ class CPULauncher(object):
 
         constants = {cst_key(key): value for key, value in constants.items()}
         signature = {cst_key(key): value for key, value in src.signature.items()}
+        if platform.system() == "Linux" and not _has_host_python_cxx_toolchain():
+            from .wheel_launcher import make_launcher
+
+            _require_serial_wheel_launch()
+            self.launch = make_launcher(
+                signature, pre_launch=_require_serial_wheel_launch
+            )
+            return
         launcher_key = (
             tuple(sorted(constants.items())),
             tuple(signature.items()),
@@ -930,6 +929,8 @@ def _do_bench_cpu(
 
 
 class CPUDriver(DriverBase):
+    deprecated_selectors = ("triton_shared",)
+
     def __init__(self):
         super().__init__()
         self.utils = CPUUtils()
@@ -938,12 +939,24 @@ class CPUDriver(DriverBase):
 
     @staticmethod
     def is_active():
-        # This backend has no dedicated device, so it must only claim to be the
-        # active driver when no GPU backend is present. That keeps
-        # `triton.runtime.driver` selection unambiguous on GPU machines while
-        # still making ``pip install triton-riscv`` usable on CPU-only hosts.
-        if os.environ.get("TRITON_DEFAULT_BACKEND") == "triton_shared":
+        # An explicit selector precedes host and peer probes. In automatic
+        # mode only RISC-V hosts qualify; an active generic CPU driver or
+        # an available CUDA/ROCm device takes precedence.
+        from triton.backends import backends
+        from .target import RISCV_TARGET
+
+        selected = os.environ.get("TRITON_DEFAULT_BACKEND")
+        # Direct is_active() callers (e.g. unit tests or Inductor probes) can
+        # run without _create_driver() rewriting TRITON_DEFAULT_BACKEND.
+        if selected == RISCV_TARGET or (
+            selected in CPUDriver.deprecated_selectors and selected not in backends
+        ):
             return True
+        if not platform.machine().lower().startswith("riscv"):
+            return False
+        probe = getattr(getattr(backends.get("cpu"), "driver", None), "is_active", None)
+        if callable(probe) and probe():
+            return False
         try:
             import torch
         except ImportError:
@@ -957,6 +970,7 @@ class CPUDriver(DriverBase):
         return _do_bench_cpu
 
     def get_device_capability(self):
+        # PyTorch capabilities and device handles describe CPU tensors.
         return ("cpu", 0)
 
     def get_current_stream(self, device):
@@ -972,7 +986,7 @@ class CPUDriver(DriverBase):
         return
 
     def get_current_target(self):
-        return GPUTarget("cpu", 0, 0)
+        return host_target()
 
     def get_active_torch_device(self):
         import torch

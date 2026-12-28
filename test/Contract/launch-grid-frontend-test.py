@@ -28,7 +28,7 @@ EXAMPLES = REPO / "examples/BOSCAMEFPGA"
 class LaunchGridFrontendTest(unittest.TestCase):
     def test_exporter_receives_explicit_grid_and_abi(self):
         from triton.backends.compiler import GPUTarget
-        from triton.backends.triton_shared import contract
+        from triton.backends.riscv import contract
         from triton.compiler import ASTSource
 
         for name, grid in (

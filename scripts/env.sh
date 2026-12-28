@@ -31,3 +31,5 @@ unset amd_codegen
 export PATH="${LLVM_SYSPATH}/bin:${_TRITON_RISCV_DIR}/.cache/buddy/bin:${PATH}"
 # Keep the repository's own triton/ checkout from shadowing the installed one.
 export PYTHONSAFEPATH=1
+
+source "${_TRITON_RISCV_DIR}/scripts/migrate-selector.sh"
