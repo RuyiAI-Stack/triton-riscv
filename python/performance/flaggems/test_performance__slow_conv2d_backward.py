@@ -657,7 +657,6 @@ def bench__slow_conv2d_backward(batch):
     ).requires_grad_()
     stride = dilation = [1, 1]
     padding = [1, 1]
-    outpad = [0, 0]
     y = F.conv2d(x, w, b, stride=stride, padding=padding, dilation=dilation, groups=1)
     grad = torch.randn_like(y).detach().mul(4).round().mul_(0.25)
     input_data, weight_data = x.detach(), w.detach()

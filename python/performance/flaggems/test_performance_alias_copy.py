@@ -66,9 +66,6 @@ def alias_copy_out(x: torch.Tensor, out: torch.Tensor):
     return out
 
 
-import torch
-
-
 def bench_alias_copy(size):
     torch.manual_seed(99)
     x = torch.randn(size, device="cpu", dtype=torch.float32)

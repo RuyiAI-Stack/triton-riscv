@@ -914,7 +914,6 @@ def bench__slow_conv2d_forward(batch):
     b = torch.randn(16, requires_grad=False)
     stride = dilation = [1, 1]
     padding = [1, 1]
-    outpad = [0, 0]
     return benchmark.compare_providers(
         f"_slow_conv2d_forward(batch={batch})",
         {
