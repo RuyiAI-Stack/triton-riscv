@@ -121,6 +121,27 @@ print(f"ok: {torch.allclose(c, a @ b, rtol=1e-3, atol=1e-3)} | {device.type} / {
 python gemm.py          # ok: True
 ```
 
+#### Trace FP16 matmul on a native CPU
+
+From a checkout with the CPU backend and FP16 support, run:
+
+```sh
+python python/performance/profile_matmul.py --trace matmul.json
+```
+
+Open the JSON file in [Perfetto](https://ui.perfetto.dev/). Each of the
+eight numbered calls shows its M×N×K shape. Zoom in on a call to see the
+nested CPU launch. The outer interval includes Python and any JIT work;
+the inner interval spans Triton's synchronous launch hooks, including
+pointer checks. Neither is a steady-state benchmark.
+
+The script compares every output to a float32 PyTorch reference rounded
+to FP16. With `--trace` it also requires one CPU launch per call before
+writing a new file. For example, setting `TRITON_RISCV_MATMUL_BLOCK_M=256`
+makes the first shape fall back to PyTorch: the output alone would not
+identify that fallback. Omit `--trace` to check the same inputs under
+an external profiler without installing hooks.
+
 #### RVV
 
 The vector extension is on by default -- `+v` is in the backend's `llc` feature string
