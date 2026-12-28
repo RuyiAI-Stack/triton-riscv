@@ -918,10 +918,15 @@ def bench__slow_conv2d_forward(batch):
     return benchmark.compare_providers(
         f"_slow_conv2d_forward(batch={batch})",
         {
-            "torch": lambda: F.conv2d(x, w, b, stride=stride, padding=padding, dilation=dilation, groups=1),
-            "triton-riscv": lambda: _slow_conv2d_forward(x, w, [3, 3], b, stride, padding),
+            "torch": lambda: F.conv2d(
+                x, w, b, stride=stride, padding=padding, dilation=dilation, groups=1
+            ),
+            "triton-riscv": lambda: _slow_conv2d_forward(
+                x, w, [3, 3], b, stride, padding
+            ),
         },
-        rtol=0.0002, atol=2e-05,
+        rtol=0.0002,
+        atol=2e-05,
     )
 
 

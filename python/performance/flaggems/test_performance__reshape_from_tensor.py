@@ -3,7 +3,6 @@ import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import benchmark
-import torch.nn.functional as F
 
 import torch
 import triton
@@ -127,15 +126,16 @@ def _reshape_from_tensor(self, shape):
 
 def bench__reshape_from_tensor(rows):
     torch.manual_seed(99)
-    x=torch.randn(rows,256).T
-    shape=torch.tensor([rows*256])
+    x = torch.randn(rows, 256).T
+    shape = torch.tensor([rows * 256])
     return benchmark.compare_providers(
         f"_reshape_from_tensor(rows={rows})",
         {
-            "torch": lambda: torch.ops.aten._reshape_from_tensor(x,shape),
-            "triton-riscv": lambda: _reshape_from_tensor(x,shape),
+            "torch": lambda: torch.ops.aten._reshape_from_tensor(x, shape),
+            "triton-riscv": lambda: _reshape_from_tensor(x, shape),
         },
-        rtol=0.0001, atol=0.0001,
+        rtol=0.0001,
+        atol=0.0001,
     )
 
 

@@ -19,7 +19,6 @@ import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import benchmark
-import torch.nn.functional as F
 
 import logging
 import math
@@ -200,19 +199,22 @@ def weight_norm_differentiable_backward(grad_w, saved_v, saved_g, saved_norms, d
 
 def bench__weight_norm_differentiable_backward(rows):
     torch.manual_seed(99)
-    v=torch.randn(rows,128,requires_grad=True)
-    g=torch.randn(rows,1,requires_grad=True)
-    norms=torch.linalg.vector_norm(v,dim=1,keepdim=True)
-    y=v*g/norms
-    grad=torch.randn_like(v)
-    vd,gd,nd=v.detach(),g.detach(),norms.detach()
+    v = torch.randn(rows, 128, requires_grad=True)
+    g = torch.randn(rows, 1, requires_grad=True)
+    norms = torch.linalg.vector_norm(v, dim=1, keepdim=True)
+    y = v * g / norms
+    grad = torch.randn_like(v)
+    vd, gd, nd = v.detach(), g.detach(), norms.detach()
     return benchmark.compare_providers(
         f"_weight_norm_differentiable_backward(rows={rows})",
         {
-            "torch": lambda: torch.autograd.grad(y,(v,g),grad,retain_graph=True),
-            "triton-riscv": lambda: weight_norm_differentiable_backward(grad,vd,gd,nd,0),
+            "torch": lambda: torch.autograd.grad(y, (v, g), grad, retain_graph=True),
+            "triton-riscv": lambda: weight_norm_differentiable_backward(
+                grad, vd, gd, nd, 0
+            ),
         },
-        rtol=0.0001, atol=0.0001,
+        rtol=0.0001,
+        atol=0.0001,
     )
 
 

@@ -33,7 +33,6 @@ import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import benchmark
-import torch.nn.functional as F
 
 import logging
 import torch
@@ -815,14 +814,15 @@ def _weight_norm(v: torch.Tensor, g: torch.Tensor, dim: int = 0) -> torch.Tensor
 def bench__weight_norm(rows):
     torch.manual_seed(99)
     x = torch.randn(rows, 256, dtype=torch.float32)
-    g=torch.randn(rows,1)
+    g = torch.randn(rows, 1)
     return benchmark.compare_providers(
         f"_weight_norm(rows={rows})",
         {
-            "torch": lambda: x*g/torch.linalg.vector_norm(x,dim=1,keepdim=True),
-            "triton-riscv": lambda: _weight_norm(x,g,0),
+            "torch": lambda: x * g / torch.linalg.vector_norm(x, dim=1, keepdim=True),
+            "triton-riscv": lambda: _weight_norm(x, g, 0),
         },
-        rtol=0.0002, atol=2e-05,
+        rtol=0.0002,
+        atol=2e-05,
     )
 
 

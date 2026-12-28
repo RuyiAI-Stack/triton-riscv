@@ -3,7 +3,6 @@ import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import benchmark
-import torch.nn.functional as F
 
 import logging
 
@@ -96,14 +95,15 @@ def cast_Byte(self, non_blocking=False):
 
 def bench_cast_Byte(rows):
     torch.manual_seed(99)
-    x=torch.randn(rows,256,dtype=torch.float64).T
+    x = torch.randn(rows, 256, dtype=torch.float64).T
     return benchmark.compare_providers(
         f"cast_Byte(rows={rows})",
         {
             "torch": lambda: torch.ops.aten._cast_Byte(x),
             "triton-riscv": lambda: cast_Byte(x),
         },
-        rtol=0.0002, atol=2e-05,
+        rtol=0.0002,
+        atol=2e-05,
     )
 
 

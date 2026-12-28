@@ -30,7 +30,6 @@ import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import benchmark
-import torch.nn.functional as F
 
 import logging
 import torch
@@ -289,16 +288,17 @@ def run(*args, **kwargs):
 
 def bench_cartesian_prod(rows):
     torch.manual_seed(99)
-    a=torch.arange(rows)
-    b=torch.arange(16)
-    c=torch.arange(8)
+    a = torch.arange(rows)
+    b = torch.arange(16)
+    c = torch.arange(8)
     return benchmark.compare_providers(
         f"cartesian_prod(rows={rows})",
         {
-            "torch": lambda: torch.cartesian_prod(a,b,c),
-            "triton-riscv": lambda: run(a,b,c),
+            "torch": lambda: torch.cartesian_prod(a, b, c),
+            "triton-riscv": lambda: run(a, b, c),
         },
-        rtol=0, atol=0,
+        rtol=0,
+        atol=0,
     )
 
 

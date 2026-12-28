@@ -3,7 +3,6 @@ import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import benchmark
-import torch.nn.functional as F
 
 import torch
 import triton
@@ -89,14 +88,15 @@ def channel_shuffle(input: torch.Tensor, groups: int) -> torch.Tensor:
 
 def bench_channel_shuffle(rows):
     torch.manual_seed(99)
-    x=torch.randn(rows,16,64,32).transpose(-1,-2)
+    x = torch.randn(rows, 16, 64, 32).transpose(-1, -2)
     return benchmark.compare_providers(
         f"channel_shuffle(rows={rows})",
         {
-            "torch": lambda: torch.channel_shuffle(x,4),
-            "triton-riscv": lambda: channel_shuffle(x,4),
+            "torch": lambda: torch.channel_shuffle(x, 4),
+            "triton-riscv": lambda: channel_shuffle(x, 4),
         },
-        rtol=0.0002, atol=2e-05,
+        rtol=0.0002,
+        atol=2e-05,
     )
 
 

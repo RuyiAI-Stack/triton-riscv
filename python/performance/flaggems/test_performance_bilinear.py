@@ -214,10 +214,9 @@ def bilinear(input1, input2, weight, bias=None):
     return output.view(*batch_dims, N)
 
 
-import torch
-import torch.nn.functional as F
 def _bilinear_ref(i1, i2, weight, bias):
     return F.bilinear(i1, i2, weight, bias)
+
 
 def bench_bilinear(scale):
     torch.manual_seed(99)
@@ -230,7 +229,8 @@ def bench_bilinear(scale):
             "torch": lambda: _bilinear_ref(i1, i2, weight, None),
             "triton-riscv": lambda: bilinear(i1, i2, weight),
         },
-        rtol=1e-05, atol=1e-05,
+        rtol=1e-05,
+        atol=1e-05,
     )
 
 

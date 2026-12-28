@@ -3,7 +3,6 @@ import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import benchmark
-import torch.nn.functional as F
 
 import torch
 import triton
@@ -412,27 +411,47 @@ def _fused_moving_avg_obs_fq_helper(
     return out.view(shape), mask.view(shape)
 
 
-def restore(target,source):
-    for dst,src in zip(target,source):dst.copy_(src)
+def restore(target, source):
+    for dst, src in zip(target, source):
+        dst.copy_(src)
 
 
 def bench__fused_moving_avg_obs_fq_helper(rows):
     torch.manual_seed(99)
     # A fixed calibration interval makes each quantization bin exactly representable.
-    x = torch.randint(-127,127,(rows,256)).float().mul_(1/16).add_(1/128)
-    x[0,0], x[0,1] = -8.0, 127/16
-    original=(torch.tensor([-8.]),torch.tensor([127/16]),torch.ones(1),torch.zeros(1,dtype=torch.int))
-    ref_state=tuple(v.clone() for v in original)
-    tri_state=tuple(v.clone() for v in original)
-    enabled=torch.tensor(1)
+    x = torch.randint(-127, 127, (rows, 256)).float().mul_(1 / 16).add_(1 / 128)
+    x[0, 0], x[0, 1] = -8.0, 127 / 16
+    original = (
+        torch.tensor([-8.0]),
+        torch.tensor([127 / 16]),
+        torch.ones(1),
+        torch.zeros(1, dtype=torch.int),
+    )
+    ref_state = tuple(v.clone() for v in original)
+    tri_state = tuple(v.clone() for v in original)
+    enabled = torch.tensor(1)
     return benchmark.compare_providers(
         f"_fused_moving_avg_obs_fq_helper(rows={rows})",
         {
-            "torch": lambda: (torch.ops.aten._fused_moving_avg_obs_fq_helper(x,enabled,enabled,*ref_state,.01,0,255,0,False,False),ref_state),
-            "triton-riscv": lambda: (_fused_moving_avg_obs_fq_helper(x,1,1,*tri_state,.01,0,255,0,False,False),tri_state),
+            "torch": lambda: (
+                torch.ops.aten._fused_moving_avg_obs_fq_helper(
+                    x, enabled, enabled, *ref_state, 0.01, 0, 255, 0, False, False
+                ),
+                ref_state,
+            ),
+            "triton-riscv": lambda: (
+                _fused_moving_avg_obs_fq_helper(
+                    x, 1, 1, *tri_state, 0.01, 0, 255, 0, False, False
+                ),
+                tri_state,
+            ),
         },
-        prepare={"torch":lambda:restore(ref_state,original),"triton-riscv":lambda:restore(tri_state,original)},
-        rtol=0.0002, atol=2e-05,
+        prepare={
+            "torch": lambda: restore(ref_state, original),
+            "triton-riscv": lambda: restore(tri_state, original),
+        },
+        rtol=0.0002,
+        atol=2e-05,
     )
 
 

@@ -20,7 +20,6 @@ import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import benchmark
-import torch.nn.functional as F
 
 import logging
 import torch
@@ -91,15 +90,16 @@ def _nested_sum_backward(grad, self, dim=None, keepdim=False):
 
 def bench__nested_sum_backward(rows):
     torch.manual_seed(99)
-    x=torch.randn(rows, 8, 128)
-    grad=torch.randn(rows,128)
+    x = torch.randn(rows, 8, 128)
+    grad = torch.randn(rows, 128)
     return benchmark.compare_providers(
         f"_nested_sum_backward(rows={rows})",
         {
             "torch": lambda: grad.unsqueeze(1).expand_as(x).contiguous(),
-            "triton-riscv": lambda: _nested_sum_backward(grad,x,[1]),
+            "triton-riscv": lambda: _nested_sum_backward(grad, x, [1]),
         },
-        rtol=0.0002, atol=2e-05,
+        rtol=0.0002,
+        atol=2e-05,
     )
 
 

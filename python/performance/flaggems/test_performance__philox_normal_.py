@@ -21,7 +21,6 @@ import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import benchmark
-import torch.nn.functional as F
 
 import logging
 import torch
@@ -248,26 +247,40 @@ def torch_philox_normal(size, seed, offset, mean, std):
     k0, k1 = seed & mask, seed >> 32
     for _ in range(10):
         p0, p1 = 0xD2511F53 * a, 0xCD9E8D57 * c
-        a, b, c, d = ((p1 >> 32) ^ b ^ k0) & mask, p1 & mask, ((p0 >> 32) ^ d ^ k1) & mask, p0 & mask
+        a, b, c, d = (
+            ((p1 >> 32) ^ b ^ k0) & mask,
+            p1 & mask,
+            ((p0 >> 32) ^ d ^ k1) & mask,
+            p0 & mask,
+        )
         k0, k1 = (k0 + 0x9E3779B9) & mask, (k1 + 0xBB67AE85) & mask
-    u = [(v.float() * 2**-32 + 2**-33).double() for v in (a,b,c,d)]
-    first, second = (-2*u[0].log()).sqrt(), (-2*u[2].log()).sqrt()
-    angle0, angle1 = 2*torch.pi*u[1], 2*torch.pi*u[3]
-    normal = torch.stack((first*angle0.cos(), first*angle0.sin(), second*angle1.cos(), second*angle1.sin()), dim=1)
-    return (mean + std*normal.flatten()[:size]).float()
+    u = [(v.float() * 2**-32 + 2**-33).double() for v in (a, b, c, d)]
+    first, second = (-2 * u[0].log()).sqrt(), (-2 * u[2].log()).sqrt()
+    angle0, angle1 = 2 * torch.pi * u[1], 2 * torch.pi * u[3]
+    normal = torch.stack(
+        (
+            first * angle0.cos(),
+            first * angle0.sin(),
+            second * angle1.cos(),
+            second * angle1.sin(),
+        ),
+        dim=1,
+    )
+    return (mean + std * normal.flatten()[:size]).float()
 
 
 def bench__philox_normal_(rows):
     torch.manual_seed(99)
-    a=torch.empty(rows)
-    key=torch.tensor([123,7],dtype=torch.uint64)
+    a = torch.empty(rows)
+    key = torch.tensor([123, 7], dtype=torch.uint64)
     return benchmark.compare_providers(
         f"_philox_normal_(rows={rows})",
         {
-            "torch": lambda: torch_philox_normal(rows,123,7,.3,.7),
-            "triton-riscv": lambda: _philox_normal_(a,key,.3,.7),
+            "torch": lambda: torch_philox_normal(rows, 123, 7, 0.3, 0.7),
+            "triton-riscv": lambda: _philox_normal_(a, key, 0.3, 0.7),
         },
-        rtol=0.0002, atol=2e-05,
+        rtol=0.0002,
+        atol=2e-05,
     )
 
 

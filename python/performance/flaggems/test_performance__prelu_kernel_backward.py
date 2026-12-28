@@ -3,7 +3,6 @@ import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import benchmark
-import torch.nn.functional as F
 
 import torch
 import triton
@@ -80,17 +79,18 @@ def _prelu_kernel_backward(*args, **kwargs):
 
 def bench__prelu_kernel_backward(rows):
     torch.manual_seed(99)
-    x=torch.randn(rows,8,64)
-    g=torch.randn_like(x)
-    w=torch.randn(8)
-    w_view=w.reshape(1,8,1)
+    x = torch.randn(rows, 8, 64)
+    g = torch.randn_like(x)
+    w = torch.randn(8)
+    w_view = w.reshape(1, 8, 1)
     return benchmark.compare_providers(
         f"_prelu_kernel_backward(rows={rows})",
         {
-            "torch": lambda: torch.ops.aten._prelu_kernel_backward(g,x,w_view),
-            "triton-riscv": lambda: _prelu_kernel_backward(g,x,w),
+            "torch": lambda: torch.ops.aten._prelu_kernel_backward(g, x, w_view),
+            "triton-riscv": lambda: _prelu_kernel_backward(g, x, w),
         },
-        rtol=0.0002, atol=2e-05,
+        rtol=0.0002,
+        atol=2e-05,
     )
 
 

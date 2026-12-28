@@ -638,22 +638,39 @@ def _slow_conv2d_backward(
 
 def bench__slow_conv2d_backward(batch):
     torch.manual_seed(99)
-    x = (torch.randn((batch, 8) + (32, 32), requires_grad=True).detach().mul(4).round().mul_(.25)).requires_grad_()
-    w = (torch.randn((16, 8, 3, 3), requires_grad=True).detach().mul(4).round().mul_(.25)).requires_grad_()
-    b = (torch.randn(16, requires_grad=True).detach().mul(4).round().mul_(.25)).requires_grad_()
+    x = (
+        torch.randn((batch, 8) + (32, 32), requires_grad=True)
+        .detach()
+        .mul(4)
+        .round()
+        .mul_(0.25)
+    ).requires_grad_()
+    w = (
+        torch.randn((16, 8, 3, 3), requires_grad=True)
+        .detach()
+        .mul(4)
+        .round()
+        .mul_(0.25)
+    ).requires_grad_()
+    b = (
+        torch.randn(16, requires_grad=True).detach().mul(4).round().mul_(0.25)
+    ).requires_grad_()
     stride = dilation = [1, 1]
     padding = [1, 1]
     outpad = [0, 0]
     y = F.conv2d(x, w, b, stride=stride, padding=padding, dilation=dilation, groups=1)
-    grad = (torch.randn_like(y).detach().mul(4).round().mul_(.25))
+    grad = torch.randn_like(y).detach().mul(4).round().mul_(0.25)
     input_data, weight_data = x.detach(), w.detach()
     return benchmark.compare_providers(
         f"_slow_conv2d_backward(batch={batch})",
         {
-            "torch": lambda: torch.autograd.grad(y, (x,w,b), grad, retain_graph=True),
-            "triton-riscv": lambda: _slow_conv2d_backward(grad, input_data, weight_data, [3,3], stride, padding, [True]*3),
+            "torch": lambda: torch.autograd.grad(y, (x, w, b), grad, retain_graph=True),
+            "triton-riscv": lambda: _slow_conv2d_backward(
+                grad, input_data, weight_data, [3, 3], stride, padding, [True] * 3
+            ),
         },
-        rtol=0.0002, atol=2e-05,
+        rtol=0.0002,
+        atol=2e-05,
     )
 
 

@@ -5,7 +5,6 @@ import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import benchmark
-import torch.nn.functional as F
 
 import torch
 import triton
@@ -67,17 +66,20 @@ def _unsafe_masked_index_put_accumulate(inp, mask, indices, values):
 
 def bench__unsafe_masked_index_put_accumulate(rows):
     torch.manual_seed(99)
-    x=torch.randn(rows)
-    idx=torch.arange(rows)
-    mask=idx.remainder(2)==0
-    values=torch.randn(rows)
+    x = torch.randn(rows)
+    idx = torch.arange(rows)
+    mask = idx.remainder(2) == 0
+    values = torch.randn(rows)
     return benchmark.compare_providers(
         f"_unsafe_masked_index_put_accumulate(rows={rows})",
         {
-            "torch": lambda: x.index_add(0,idx[mask],values[mask]),
-            "triton-riscv": lambda: _unsafe_masked_index_put_accumulate(x,mask,[idx],values),
+            "torch": lambda: x.index_add(0, idx[mask], values[mask]),
+            "triton-riscv": lambda: _unsafe_masked_index_put_accumulate(
+                x, mask, [idx], values
+            ),
         },
-        rtol=0.0001, atol=0.0001,
+        rtol=0.0001,
+        atol=0.0001,
     )
 
 

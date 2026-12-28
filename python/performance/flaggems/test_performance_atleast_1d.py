@@ -3,7 +3,6 @@ import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import benchmark
-import torch.nn.functional as F
 
 import torch
 import triton
@@ -82,14 +81,15 @@ def atleast_1d(self):
 
 def bench_atleast_1d(size):
     torch.manual_seed(99)
-    x=torch.randn(size,dtype=torch.float64)
+    x = torch.randn(size, dtype=torch.float64)
     return benchmark.compare_providers(
         f"atleast_1d_materialize(size={size})",
         {
             "torch": lambda: x.clone(memory_format=torch.contiguous_format),
             "triton-riscv": lambda: _atleast_1d_materialize(x),
         },
-        rtol=0, atol=0,
+        rtol=0,
+        atol=0,
     )
 
 

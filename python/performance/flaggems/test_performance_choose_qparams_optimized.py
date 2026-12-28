@@ -45,7 +45,6 @@ import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import benchmark
-import torch.nn.functional as F
 
 import logging
 import struct
@@ -232,21 +231,28 @@ def choose_qparams_optimized(input, numel, n_bins, ratio, bit_width):
 __all__ = ["choose_qparams_optimized", "run"]
 
 
-import torch
-
 def bench_choose_qparams_optimized(size, low, high):
     torch.manual_seed(99)
-    x = torch.empty(size,dtype=torch.float32).uniform_(low,high)
+    x = torch.empty(size, dtype=torch.float32).uniform_(low, high)
     # Uniform coverage of the interval avoids nearly tied outlier-clipping decisions.
     benchmark.compare_providers(
         f"choose_qparams_optimized(size={size}, range=({low},{high}))",
-        {"torch": lambda: torch.ops.aten.choose_qparams_optimized(x,size,200,.16,8),
-         "triton-riscv":lambda: choose_qparams_optimized(x,size,200,.16,8)},
-        rtol=1e-5, atol=1e-5,
+        {
+            "torch": lambda: torch.ops.aten.choose_qparams_optimized(
+                x, size, 200, 0.16, 8
+            ),
+            "triton-riscv": lambda: choose_qparams_optimized(x, size, 200, 0.16, 8),
+        },
+        rtol=1e-5,
+        atol=1e-5,
     )
 
 
 if __name__ == "__main__":
     benchmark.select_cpu_backend()
-    for size, low, high in [(4_000_000,-1.,1.),(6_000_000,0.,3.),(8_000_000,-3.,1.)]:
-        bench_choose_qparams_optimized(size,low,high)
+    for size, low, high in [
+        (4_000_000, -1.0, 1.0),
+        (6_000_000, 0.0, 3.0),
+        (8_000_000, -3.0, 1.0),
+    ]:
+        bench_choose_qparams_optimized(size, low, high)

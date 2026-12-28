@@ -3,7 +3,6 @@ import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import benchmark
-import torch.nn.functional as F
 
 import torch
 import triton
@@ -44,14 +43,15 @@ def _list_to_tensor(self):
 
 def bench__list_to_tensor(rows):
     torch.manual_seed(99)
-    values=list(range(rows))
+    values = list(range(rows))
     return benchmark.compare_providers(
         f"_list_to_tensor(rows={rows})",
         {
             "torch": lambda: torch.ops.aten._list_to_tensor(values),
             "triton-riscv": lambda: _list_to_tensor(values),
         },
-        rtol=0.0001, atol=0.0001,
+        rtol=0.0001,
+        atol=0.0001,
     )
 
 

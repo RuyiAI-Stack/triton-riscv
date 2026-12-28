@@ -67,18 +67,19 @@ def _is_all_true(inp):
     return out
 
 
-
-
 def bench__is_all_true(shape, pattern):
     if math.prod(shape) > 2**31 - 1:
-        raise ValueError("size exceeds the original kernel's signed 32-bit element offsets")
+        raise ValueError(
+            "size exceeds the original kernel's signed 32-bit element offsets"
+        )
     x = torch.full(shape, pattern != "all_false", dtype=torch.bool)
     if pattern == "one_false":
         x.view(-1)[-1] = False
     benchmark.compare_providers(
         f"_is_all_true({shape}, {pattern})",
         {"torch": lambda: torch.all(x), "triton-riscv": lambda: _is_all_true(x)},
-        rtol=0, atol=0,
+        rtol=0,
+        atol=0,
     )
 
 
@@ -86,7 +87,7 @@ if __name__ == "__main__":
     benchmark.select_cpu_backend()
     for shape, pattern in [
         ((1850000000,), "all_true"),
-        ((1920000,1024), "one_false"),
-        ((1280,1024,1600), "all_false"),
+        ((1920000, 1024), "one_false"),
+        ((1280, 1024, 1600), "all_false"),
     ]:
-        bench__is_all_true(shape,pattern)
+        bench__is_all_true(shape, pattern)

@@ -213,21 +213,24 @@ def _ctc_loss_backward(
 
 def bench__ctc_loss_backward(rows):
     torch.manual_seed(99)
-    x=F.log_softmax(torch.randn(24,rows,16),dim=-1).requires_grad_()
-    labels=torch.randint(1,16,(rows,8))
-    lengths=[24]*rows
-    target_lengths=[8]*rows
-    y=F.ctc_loss(x,labels,lengths,target_lengths,reduction="none")
-    grad=torch.randn_like(y)
-    xd=x.detach()
-    nll,alpha=torch.ops.aten._ctc_loss(xd,labels,lengths,target_lengths,0,False)
+    x = F.log_softmax(torch.randn(24, rows, 16), dim=-1).requires_grad_()
+    labels = torch.randint(1, 16, (rows, 8))
+    lengths = [24] * rows
+    target_lengths = [8] * rows
+    y = F.ctc_loss(x, labels, lengths, target_lengths, reduction="none")
+    grad = torch.randn_like(y)
+    xd = x.detach()
+    nll, alpha = torch.ops.aten._ctc_loss(xd, labels, lengths, target_lengths, 0, False)
     return benchmark.compare_providers(
         f"_ctc_loss_backward(rows={rows})",
         {
-            "torch": lambda: torch.autograd.grad(y,x,grad,retain_graph=True)[0],
-            "triton-riscv": lambda: _ctc_loss_backward(grad,xd,labels,lengths,target_lengths,nll,alpha,0),
+            "torch": lambda: torch.autograd.grad(y, x, grad, retain_graph=True)[0],
+            "triton-riscv": lambda: _ctc_loss_backward(
+                grad, xd, labels, lengths, target_lengths, nll, alpha, 0
+            ),
         },
-        rtol=0.0001, atol=0.0001,
+        rtol=0.0001,
+        atol=0.0001,
     )
 
 

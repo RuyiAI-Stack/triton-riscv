@@ -19,7 +19,6 @@ import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import benchmark
-import torch.nn.functional as F
 
 from triton.language.extra import libdevice
 
@@ -555,10 +554,11 @@ def bench__logcumsumexp(rows):
     return benchmark.compare_providers(
         f"_logcumsumexp(rows={rows})",
         {
-            "torch": lambda: torch.logcumsumexp(x,1),
+            "torch": lambda: torch.logcumsumexp(x, 1),
             "triton-riscv": lambda: _logcumsumexp(x, 1),
         },
-        rtol=0.0002, atol=2e-05,
+        rtol=0.0002,
+        atol=2e-05,
     )
 
 

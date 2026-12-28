@@ -3,7 +3,6 @@ import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import benchmark
-import torch.nn.functional as F
 
 import logging
 import math
@@ -379,16 +378,17 @@ def _pdist_backward(grad, x, p, pdist):
 
 def bench__pdist_backward(features):
     torch.manual_seed(99)
-    x=torch.randn(128,features)
-    pd=torch.pdist(x,2.)
-    g=torch.randn_like(pd)
+    x = torch.randn(128, features)
+    pd = torch.pdist(x, 2.0)
+    g = torch.randn_like(pd)
     return benchmark.compare_providers(
         f"_pdist_backward(features={features})",
         {
-            "torch":lambda:torch.ops.aten._pdist_backward(g,x,2.,pd),
-            "triton-riscv":lambda:_pdist_backward(g,x,2.,pd),
+            "torch": lambda: torch.ops.aten._pdist_backward(g, x, 2.0, pd),
+            "triton-riscv": lambda: _pdist_backward(g, x, 2.0, pd),
         },
-        rtol=0.0001,atol=0.0001,
+        rtol=0.0001,
+        atol=0.0001,
     )
 
 

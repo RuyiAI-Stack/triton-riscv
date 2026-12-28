@@ -3,7 +3,6 @@ import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import benchmark
-import torch.nn.functional as F
 
 import torch
 import triton
@@ -69,16 +68,18 @@ def alias_copy_out(x: torch.Tensor, out: torch.Tensor):
 
 import torch
 
+
 def bench_alias_copy(size):
     torch.manual_seed(99)
-    x = torch.randn(size, device='cpu', dtype=torch.float32)
+    x = torch.randn(size, device="cpu", dtype=torch.float32)
     return benchmark.compare_providers(
         f"alias_copy(size={size})",
         {
             "torch": lambda: torch.ops.aten.alias_copy(x),
             "triton-riscv": lambda: alias_copy(x),
         },
-        rtol=0.0001, atol=0.0001,
+        rtol=0.0001,
+        atol=0.0001,
     )
 
 

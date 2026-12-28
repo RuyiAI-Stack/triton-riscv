@@ -97,10 +97,13 @@ def bench_affine_grid_generator_backward(batch, height, width):
     benchmark.compare_providers(
         f"affine_grid_generator_backward({batch}x{height}x{width})",
         {
-            "torch": lambda: torch.autograd.grad(grid, theta, grad, retain_graph=True)[0],
+            "torch": lambda: torch.autograd.grad(grid, theta, grad, retain_graph=True)[
+                0
+            ],
             "triton-riscv": lambda: affine_grid_generator_backward(grad, size, True),
         },
-        rtol=2e-4, atol=2e-5,
+        rtol=2e-4,
+        atol=2e-5,
     )
 
 

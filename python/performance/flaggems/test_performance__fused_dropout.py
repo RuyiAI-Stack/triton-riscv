@@ -3,7 +3,6 @@ import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import benchmark
-import torch.nn.functional as F
 
 import torch
 import triton
@@ -90,26 +89,31 @@ def _fused_dropout(self, p, generator=None):
     return output, mask
 
 
-def validate_dropout(output,baseline,x):
-    y,mask=output
-    ref_y,ref_mask=baseline
-    assert y.shape==ref_y.shape and y.dtype==ref_y.dtype and mask.shape==ref_mask.shape
-    assert mask.dtype==torch.uint8 and ((mask==0)|(mask==1)).all()
-    torch.testing.assert_close(y,x*mask/.6)
-    assert abs(mask.float().mean().item()-.6)<max(.012,6/mask.numel()**.5)
+def validate_dropout(output, baseline, x):
+    y, mask = output
+    ref_y, ref_mask = baseline
+    assert (
+        y.shape == ref_y.shape
+        and y.dtype == ref_y.dtype
+        and mask.shape == ref_mask.shape
+    )
+    assert mask.dtype == torch.uint8 and ((mask == 0) | (mask == 1)).all()
+    torch.testing.assert_close(y, x * mask / 0.6)
+    assert abs(mask.float().mean().item() - 0.6) < max(0.012, 6 / mask.numel() ** 0.5)
 
 
 def bench__fused_dropout(rows):
     torch.manual_seed(99)
-    x=torch.randn(rows,128)
+    x = torch.randn(rows, 128)
     return benchmark.compare_providers(
         f"_fused_dropout(rows={rows})",
         {
-            "torch": lambda: torch.native_dropout(x,.4,True),
-            "triton-riscv": lambda: _fused_dropout(x,.4),
+            "torch": lambda: torch.native_dropout(x, 0.4, True),
+            "triton-riscv": lambda: _fused_dropout(x, 0.4),
         },
-        check=lambda actual,expected: validate_dropout(actual,expected,x),
-        rtol=0.0002, atol=2e-05,
+        check=lambda actual, expected: validate_dropout(actual, expected, x),
+        rtol=0.0002,
+        atol=2e-05,
     )
 
 

@@ -21,7 +21,6 @@ import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import benchmark
-import torch.nn.functional as F
 
 import logging
 import torch
@@ -103,7 +102,8 @@ def bench__is_any_true(rows):
             "torch": lambda: torch.any(x),
             "triton-riscv": lambda: _is_any_true(x),
         },
-        rtol=0.0002, atol=2e-05,
+        rtol=0.0002,
+        atol=2e-05,
     )
 
 

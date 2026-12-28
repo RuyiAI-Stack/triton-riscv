@@ -73,24 +73,27 @@ def alpha_dropout(input, p=0.5, train=True):
 
 def bench_alpha_dropout(size):
     torch.manual_seed(99)
-    x=torch.ones((size,))
+    x = torch.ones((size,))
+
     def check_samples(actual, expected):
         assert actual.shape == expected.shape and actual.dtype == expected.dtype
-        sample=actual.flatten()
-        alpha=-1.7580993408473766
-        p=.4
-        a=((1-p)*(1+p*alpha**2))**-.5
-        b=-a*p*alpha
-        dropped=torch.isclose(sample,sample.new_tensor(a*alpha+b))
-        kept=torch.isclose(sample,sample.new_tensor(a+b))
-        assert (dropped|kept).all()
-        assert abs(dropped.float().mean().item() - .4) < max(.012, 6 / sample.numel()**.5)
+        sample = actual.flatten()
+        alpha = -1.7580993408473766
+        p = 0.4
+        a = ((1 - p) * (1 + p * alpha**2)) ** -0.5
+        b = -a * p * alpha
+        dropped = torch.isclose(sample, sample.new_tensor(a * alpha + b))
+        kept = torch.isclose(sample, sample.new_tensor(a + b))
+        assert (dropped | kept).all()
+        assert abs(dropped.float().mean().item() - 0.4) < max(
+            0.012, 6 / sample.numel() ** 0.5
+        )
 
     return benchmark.compare_providers(
         f"alpha_dropout(size={size})",
         {
-            "torch": lambda: F.alpha_dropout(x,0.4,training=True),
-            "triton-riscv": lambda: alpha_dropout(x,0.4,train=True),
+            "torch": lambda: F.alpha_dropout(x, 0.4, training=True),
+            "triton-riscv": lambda: alpha_dropout(x, 0.4, train=True),
         },
         check=check_samples,
     )

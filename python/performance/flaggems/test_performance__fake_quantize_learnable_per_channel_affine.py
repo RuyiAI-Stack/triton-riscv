@@ -15,7 +15,6 @@ import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import benchmark
-import torch.nn.functional as F
 
 import logging
 
@@ -139,16 +138,21 @@ def _fake_quantize_learnable_per_channel_affine(
 
 def bench__fake_quantize_learnable_per_channel_affine(rows):
     torch.manual_seed(99)
-    x=torch.randn(rows,16,16)
-    s=torch.linspace(.1,.2,16)
-    z=torch.zeros(16)
+    x = torch.randn(rows, 16, 16)
+    s = torch.linspace(0.1, 0.2, 16)
+    z = torch.zeros(16)
     return benchmark.compare_providers(
         f"_fake_quantize_learnable_per_channel_affine(rows={rows})",
         {
-            "torch": lambda: torch.ops.aten._fake_quantize_learnable_per_channel_affine(x,s,z,1,-128,127,1.),
-            "triton-riscv": lambda: _fake_quantize_learnable_per_channel_affine(x,s,z,1,-128,127),
+            "torch": lambda: torch.ops.aten._fake_quantize_learnable_per_channel_affine(
+                x, s, z, 1, -128, 127, 1.0
+            ),
+            "triton-riscv": lambda: _fake_quantize_learnable_per_channel_affine(
+                x, s, z, 1, -128, 127
+            ),
         },
-        rtol=0.0001, atol=0.0001,
+        rtol=0.0001,
+        atol=0.0001,
     )
 
 

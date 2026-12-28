@@ -1057,11 +1057,10 @@ struct MaskedElementwiseStoreFusionPattern
     return scalar;
   }
 
-  LogicalResult
-  collectExpression(Value value, tts::StoreOp store,
-                    SmallVectorImpl<tts::LoadOp> &loads,
-                    SmallVectorImpl<linalg::GenericOp> &generics,
-                    bool &hasFill) const {
+  LogicalResult collectExpression(Value value, tts::StoreOp store,
+                                  SmallVectorImpl<tts::LoadOp> &loads,
+                                  SmallVectorImpl<linalg::GenericOp> &generics,
+                                  bool &hasFill) const {
     if (auto load = value.getDefiningOp<tts::LoadOp>()) {
       auto type = dyn_cast<RankedTensorType>(load.getType());
       if (!load.hasMask() || !type || type.getRank() != 1 ||
@@ -1073,7 +1072,8 @@ struct MaskedElementwiseStoreFusionPattern
       return success();
     }
 
-    if (getFillScalar(value, cast<RankedTensorType>(store.getValue().getType()))) {
+    if (getFillScalar(value,
+                      cast<RankedTensorType>(store.getValue().getType()))) {
       if (value.getDefiningOp()->getBlock() != store->getBlock())
         return failure();
       hasFill = true;
@@ -1212,8 +1212,8 @@ struct MaskedElementwiseStoreFusionPattern
     if (!isa<IntegerType, FloatType>(element))
       return false;
     auto size = layout.getTypeSize(element);
-    if (size.isScalable() || size.getFixedValue() * 8 !=
-                                 element.getIntOrFloatBitWidth() ||
+    if (size.isScalable() ||
+        size.getFixedValue() * 8 != element.getIntOrFloatBitWidth() ||
         !llvm::isPowerOf2_64(size.getFixedValue()) ||
         size.getFixedValue() % layout.getTypeABIAlignment(element) != 0)
       return false;
@@ -1236,7 +1236,8 @@ struct MaskedElementwiseStoreFusionPattern
 
   static Value canWriteDirectly(Location loc, Value src, Value dst,
                                 Value validLen, OpBuilder &builder) {
-    auto layout = DataLayout::closest(builder.getInsertionBlock()->getParentOp());
+    auto layout =
+        DataLayout::closest(builder.getInsertionBlock()->getParentOp());
     auto width = [&](Value view) {
       auto type = cast<MemRefType>(view.getType()).getElementType();
       return layout.getTypeSize(type).getFixedValue();
@@ -1244,8 +1245,9 @@ struct MaskedElementwiseStoreFusionPattern
     auto byteStart = [&](Value view, Value stride) {
       Value base =
           memref::ExtractAlignedPointerAsIndexOp::create(builder, loc, view);
-      Value offset = memref::ExtractStridedMetadataOp::create(builder, loc, view)
-                         .getOffset();
+      Value offset =
+          memref::ExtractStridedMetadataOp::create(builder, loc, view)
+              .getOffset();
       Value bytes = arith::MulIOp::create(builder, loc, offset, stride);
       return arith::AddIOp::create(builder, loc, base, bytes).getResult();
     };
@@ -1264,7 +1266,8 @@ struct MaskedElementwiseStoreFusionPattern
     Value stride = arith::SelectOp::create(builder, loc, srcFirst, sw, dw);
     Value extent = arith::MulIOp::create(builder, loc, validLen, stride);
     // An empty range is always disjoint (distance >= 0).
-    Value safe = arith::CmpIOp::create(builder, loc, Pred::uge, distance, extent);
+    Value safe =
+        arith::CmpIOp::create(builder, loc, Pred::uge, distance, extent);
     if (width(src) == width(dst)) {
       Value inplace = arith::CmpIOp::create(builder, loc, Pred::eq, s, d);
       safe = arith::OrIOp::create(builder, loc, safe, inplace);
@@ -1293,7 +1296,7 @@ struct MaskedElementwiseStoreFusionPattern
     if (hasFill) {
       auto layout = DataLayout::closest(store);
       if (!supportsAddressCheck(store.getPtr(), storeType.getElementType(),
-                                 layout))
+                                layout))
         return failure();
       for (linalg::GenericOp generic : generics) {
         if (generic->getBlock() != store->getBlock() ||
@@ -1312,7 +1315,7 @@ struct MaskedElementwiseStoreFusionPattern
       for (tts::LoadOp load : loads) {
         if (load->getBlock() != store->getBlock() ||
             !supportsAddressCheck(load.getPtr(),
-                                   getElementTypeOrSelf(load.getType()), layout))
+                                  getElementTypeOrSelf(load.getType()), layout))
           return failure();
         if (load->isBeforeInBlock(firstLoad))
           firstLoad = load;

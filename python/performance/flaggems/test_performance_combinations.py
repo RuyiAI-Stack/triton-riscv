@@ -48,7 +48,6 @@ import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import benchmark
-import torch.nn.functional as F
 
 import logging
 import math
@@ -448,14 +447,15 @@ run = combinations
 
 def bench_combinations(rows):
     torch.manual_seed(99)
-    x=torch.arange(rows)
+    x = torch.arange(rows)
     return benchmark.compare_providers(
         f"combinations(rows={rows})",
         {
-            "torch": lambda: torch.combinations(x,2,False),
-            "triton-riscv": lambda: combinations(x,2,False),
+            "torch": lambda: torch.combinations(x, 2, False),
+            "triton-riscv": lambda: combinations(x, 2, False),
         },
-        rtol=0.0002, atol=2e-05,
+        rtol=0.0002,
+        atol=2e-05,
     )
 
 

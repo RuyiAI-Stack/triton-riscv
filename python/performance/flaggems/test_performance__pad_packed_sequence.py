@@ -3,7 +3,6 @@ import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import benchmark
-import torch.nn.functional as F
 
 import logging
 
@@ -164,16 +163,19 @@ def _pad_packed_sequence(data, batch_sizes, batch_first, padding_value, total_le
 
 def bench__pad_packed_sequence(rows):
     torch.manual_seed(99)
-    x=torch.randn(32,rows,64)
-    lens=(torch.arange(rows)%32+1).sort(descending=True).values
-    data,bs=torch.ops.aten._pack_padded_sequence(x,lens,False)
+    x = torch.randn(32, rows, 64)
+    lens = (torch.arange(rows) % 32 + 1).sort(descending=True).values
+    data, bs = torch.ops.aten._pack_padded_sequence(x, lens, False)
     return benchmark.compare_providers(
         f"_pad_packed_sequence(rows={rows})",
         {
-            "torch": lambda: torch.ops.aten._pad_packed_sequence(data,bs,False,0.,32),
-            "triton-riscv": lambda: _pad_packed_sequence(data,bs,False,0.,32),
+            "torch": lambda: torch.ops.aten._pad_packed_sequence(
+                data, bs, False, 0.0, 32
+            ),
+            "triton-riscv": lambda: _pad_packed_sequence(data, bs, False, 0.0, 32),
         },
-        rtol=0.0002, atol=2e-05,
+        rtol=0.0002,
+        atol=2e-05,
     )
 
 

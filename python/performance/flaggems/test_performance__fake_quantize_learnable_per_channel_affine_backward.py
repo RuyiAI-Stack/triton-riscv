@@ -11,7 +11,6 @@ import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import benchmark
-import torch.nn.functional as F
 
 import logging
 
@@ -168,20 +167,29 @@ def _fake_quantize_learnable_per_channel_affine_backward(
 
 def bench__fake_quantize_learnable_per_channel_affine_backward(channels):
     torch.manual_seed(99)
-    s=torch.pow(2.,(torch.arange(channels)%3)-5)
-    z=(torch.arange(channels)%5-2).float()
+    s = torch.pow(2.0, (torch.arange(channels) % 3) - 5)
+    z = (torch.arange(channels) % 5 - 2).float()
     # Dyadic scales exercise interior and both clipped regions away from half-bin ties.
-    q=torch.randint(-160,161,(16,channels,32),dtype=torch.float32)
-    x=(q+.125)*s[None,:,None]
+    q = torch.randint(-160, 161, (16, channels, 32), dtype=torch.float32)
+    x = (q + 0.125) * s[None, :, None]
     del q
-    g=torch.randint(-8,9,x.shape,dtype=x.dtype)*.125
+    g = torch.randint(-8, 9, x.shape, dtype=x.dtype) * 0.125
     return benchmark.compare_providers(
         f"_fake_quantize_learnable_per_channel_affine_backward(channels={channels})",
         {
-            "torch": lambda: torch.ops.aten._fake_quantize_learnable_per_channel_affine_backward(g,x,s,z,1,-128,127,1.),
-            "triton-riscv": lambda: _fake_quantize_learnable_per_channel_affine_backward(g,x,s,z,1,-128,127),
+            "torch": lambda: (
+                torch.ops.aten._fake_quantize_learnable_per_channel_affine_backward(
+                    g, x, s, z, 1, -128, 127, 1.0
+                )
+            ),
+            "triton-riscv": lambda: (
+                _fake_quantize_learnable_per_channel_affine_backward(
+                    g, x, s, z, 1, -128, 127
+                )
+            ),
         },
-        rtol=1e-05, atol=1e-06,
+        rtol=1e-05,
+        atol=1e-06,
     )
 
 

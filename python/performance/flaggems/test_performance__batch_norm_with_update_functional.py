@@ -21,7 +21,6 @@ import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import benchmark
-import torch.nn.functional as F
 
 import logging
 import torch
@@ -450,23 +449,37 @@ def _batch_norm_with_update_functional(
 
 def bench__batch_norm_with_update_functional(channels):
     torch.manual_seed(99)
-    half=torch.randint(-4,5,(16,channels,32),dtype=torch.float32)
-    x=torch.cat((half,-half),dim=-1)
+    half = torch.randint(-4, 5, (16, channels, 32), dtype=torch.float32)
+    x = torch.cat((half, -half), dim=-1)
     del half
-    w=torch.rand(channels)
-    b=torch.rand(channels)
-    rm=torch.randn(channels)
-    rv=torch.rand(channels)+.5
-    rm_ref,rv_ref=rm.clone(),rv.clone()
-    rm_tri,rv_tri=rm.clone(),rv.clone()
+    w = torch.rand(channels)
+    b = torch.rand(channels)
+    rm = torch.randn(channels)
+    rv = torch.rand(channels) + 0.5
+    rm_ref, rv_ref = rm.clone(), rv.clone()
+    rm_tri, rv_tri = rm.clone(), rv.clone()
     return benchmark.compare_providers(
         f"_batch_norm_with_update_functional(channels={channels})",
         {
-            "torch": lambda: (torch.ops.aten._batch_norm_with_update_functional(x,w,b,rm_ref,rv_ref,.2,1e-5),rm_ref,rv_ref),
-            "triton-riscv": lambda: (_batch_norm_with_update_functional(x,w,b,rm_tri,rv_tri,.2,1e-5),rm_tri,rv_tri),
+            "torch": lambda: (
+                torch.ops.aten._batch_norm_with_update_functional(
+                    x, w, b, rm_ref, rv_ref, 0.2, 1e-5
+                ),
+                rm_ref,
+                rv_ref,
+            ),
+            "triton-riscv": lambda: (
+                _batch_norm_with_update_functional(x, w, b, rm_tri, rv_tri, 0.2, 1e-5),
+                rm_tri,
+                rv_tri,
+            ),
         },
-        prepare={"torch":lambda:(rm_ref.copy_(rm),rv_ref.copy_(rv)),"triton-riscv":lambda:(rm_tri.copy_(rm),rv_tri.copy_(rv))},
-        rtol=0.0002, atol=2e-05,
+        prepare={
+            "torch": lambda: (rm_ref.copy_(rm), rv_ref.copy_(rv)),
+            "triton-riscv": lambda: (rm_tri.copy_(rm), rv_tri.copy_(rv)),
+        },
+        rtol=0.0002,
+        atol=2e-05,
     )
 
 

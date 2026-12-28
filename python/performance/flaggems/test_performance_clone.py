@@ -3,7 +3,6 @@ import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import benchmark
-import torch.nn.functional as F
 
 from typing import Optional
 
@@ -121,21 +120,22 @@ def clone(inp: torch.Tensor, memory_format: Optional[torch.memory_format] = None
 
 def bench_clone(shape, dtype, transpose):
     torch.manual_seed(99)
-    x = torch.empty(shape, dtype=dtype).uniform_(-1,1)
+    x = torch.empty(shape, dtype=dtype).uniform_(-1, 1)
     if transpose:
         x = x.T
     benchmark.compare_providers(
         f"clone(shape={shape}, {dtype}, transpose={transpose})",
         {"torch": lambda: torch.clone(x), "triton-riscv": lambda: clone(x)},
-        rtol=0, atol=0,
+        rtol=0,
+        atol=0,
     )
 
 
 if __name__ == "__main__":
     benchmark.select_cpu_backend()
     for shape, dtype, transpose in [
-        ((500000,512),torch.float64,False),
-        ((750000,384),torch.float64,True),
-        ((700000,512),torch.complex64,False),
+        ((500000, 512), torch.float64, False),
+        ((750000, 384), torch.float64, True),
+        ((700000, 512), torch.complex64, False),
     ]:
-        bench_clone(shape,dtype,transpose)
+        bench_clone(shape, dtype, transpose)

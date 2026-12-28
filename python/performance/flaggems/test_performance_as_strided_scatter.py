@@ -20,7 +20,6 @@ import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import benchmark
-import torch.nn.functional as F
 
 import logging
 import math
@@ -172,15 +171,18 @@ def as_strided_scatter(
 
 def bench_as_strided_scatter(rows):
     torch.manual_seed(99)
-    x=torch.randn(rows,256)
-    src=torch.randn(rows,127)
+    x = torch.randn(rows, 256)
+    src = torch.randn(rows, 127)
     return benchmark.compare_providers(
         f"as_strided_scatter(rows={rows})",
         {
-            "torch": lambda: torch.as_strided_scatter(x,src,[rows,127],[256,2],1),
-            "triton-riscv": lambda: as_strided_scatter(x,src,[rows,127],[256,2],1),
+            "torch": lambda: torch.as_strided_scatter(x, src, [rows, 127], [256, 2], 1),
+            "triton-riscv": lambda: as_strided_scatter(
+                x, src, [rows, 127], [256, 2], 1
+            ),
         },
-        rtol=0.0002, atol=2e-05,
+        rtol=0.0002,
+        atol=2e-05,
     )
 
 

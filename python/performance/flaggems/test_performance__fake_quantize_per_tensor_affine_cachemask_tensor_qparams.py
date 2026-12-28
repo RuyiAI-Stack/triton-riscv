@@ -15,7 +15,6 @@ import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import benchmark
-import torch.nn.functional as F
 
 import logging
 
@@ -243,17 +242,26 @@ def _fake_quantize_per_tensor_affine_cachemask_tensor_qparams(
 
 def bench__fake_quantize_per_tensor_affine_cachemask_tensor_qparams(rows):
     torch.manual_seed(99)
-    x=torch.randn(rows,256)
-    s=torch.tensor([.1])
-    z=torch.tensor([0.])
-    enabled=torch.ones(1,dtype=torch.int32)
+    x = torch.randn(rows, 256)
+    s = torch.tensor([0.1])
+    z = torch.tensor([0.0])
+    enabled = torch.ones(1, dtype=torch.int32)
     return benchmark.compare_providers(
         f"_fake_quantize_per_tensor_affine_cachemask_tensor_qparams(rows={rows})",
         {
-            "torch": lambda: torch.ops.aten._fake_quantize_per_tensor_affine_cachemask_tensor_qparams(x,s,z,enabled,-128,127),
-            "triton-riscv": lambda: _fake_quantize_per_tensor_affine_cachemask_tensor_qparams(x,s,z,enabled,-128,127),
+            "torch": lambda: (
+                torch.ops.aten._fake_quantize_per_tensor_affine_cachemask_tensor_qparams(
+                    x, s, z, enabled, -128, 127
+                )
+            ),
+            "triton-riscv": lambda: (
+                _fake_quantize_per_tensor_affine_cachemask_tensor_qparams(
+                    x, s, z, enabled, -128, 127
+                )
+            ),
         },
-        rtol=0.0001, atol=0.0001,
+        rtol=0.0001,
+        atol=0.0001,
     )
 
 

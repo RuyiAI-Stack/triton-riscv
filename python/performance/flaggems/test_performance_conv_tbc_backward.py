@@ -39,7 +39,6 @@ import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import benchmark
-import torch.nn.functional as F
 
 import logging
 import torch
@@ -266,19 +265,30 @@ def conv_tbc_backward(grad_output, input, weight, bias, pad):
 
 def bench_conv_tbc_backward(batch):
     torch.manual_seed(99)
-    x = (torch.randn(64, batch, 16, requires_grad=True).detach().mul(4).round().mul_(.25)).requires_grad_()
-    w = (torch.randn(3, 16, 32, requires_grad=True).detach().mul(4).round().mul_(.25)).requires_grad_()
-    b = (torch.randn(32, requires_grad=True).detach().mul(4).round().mul_(.25)).requires_grad_()
+    x = (
+        torch.randn(64, batch, 16, requires_grad=True)
+        .detach()
+        .mul(4)
+        .round()
+        .mul_(0.25)
+    ).requires_grad_()
+    w = (
+        torch.randn(3, 16, 32, requires_grad=True).detach().mul(4).round().mul_(0.25)
+    ).requires_grad_()
+    b = (
+        torch.randn(32, requires_grad=True).detach().mul(4).round().mul_(0.25)
+    ).requires_grad_()
     x_data, w_data, b_data = x.detach(), w.detach(), b.detach()
     y = torch.conv_tbc(x, w, b, 1)
-    grad = (torch.randn_like(y).detach().mul(4).round().mul_(.25))
+    grad = torch.randn_like(y).detach().mul(4).round().mul_(0.25)
     return benchmark.compare_providers(
         f"conv_tbc_backward(batch={batch})",
         {
-            "torch": lambda: torch.autograd.grad(y, (x,w,b), grad, retain_graph=True),
-            "triton-riscv": lambda: conv_tbc_backward(grad,x_data,w_data,b_data,1),
+            "torch": lambda: torch.autograd.grad(y, (x, w, b), grad, retain_graph=True),
+            "triton-riscv": lambda: conv_tbc_backward(grad, x_data, w_data, b_data, 1),
         },
-        rtol=0.0002, atol=2e-05,
+        rtol=0.0002,
+        atol=2e-05,
     )
 
 

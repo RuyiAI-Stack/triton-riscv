@@ -81,8 +81,12 @@ def bench__euclidean_dist(rows):
     y = torch.randint(-8, 9, (32, 64), dtype=torch.float32).mul_(0.125)
     benchmark.compare_providers(
         f"_euclidean_dist(rows={rows}, M=32, D=64)",
-        {"torch": lambda: torch.cdist(x,y), "triton-riscv": lambda: _euclidean_dist(x,y)},
-        rtol=1e-4, atol=1e-4,
+        {
+            "torch": lambda: torch.cdist(x, y),
+            "triton-riscv": lambda: _euclidean_dist(x, y),
+        },
+        rtol=1e-4,
+        atol=1e-4,
     )
 
 

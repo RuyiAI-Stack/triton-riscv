@@ -3,7 +3,6 @@ import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import benchmark
-import torch.nn.functional as F
 
 import torch
 import triton
@@ -175,15 +174,16 @@ def _rowwise_prune(weight, mask, compressed_indices_dtype):
 
 def bench__rowwise_prune(rows):
     torch.manual_seed(99)
-    x=torch.randn(rows,128)
-    mask=torch.rand(rows)>.5
+    x = torch.randn(rows, 128)
+    mask = torch.rand(rows) > 0.5
     return benchmark.compare_providers(
         f"_rowwise_prune(rows={rows})",
         {
-            "torch": lambda: (x[mask],torch.where(mask,mask.cumsum(0)-1,-1)),
-            "triton-riscv": lambda: _rowwise_prune(x,mask,torch.int64),
+            "torch": lambda: (x[mask], torch.where(mask, mask.cumsum(0) - 1, -1)),
+            "triton-riscv": lambda: _rowwise_prune(x, mask, torch.int64),
         },
-        rtol=0.0002, atol=2e-05,
+        rtol=0.0002,
+        atol=2e-05,
     )
 
 

@@ -3,7 +3,6 @@ import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import benchmark
-import torch.nn.functional as F
 
 import torch
 import triton
@@ -159,30 +158,54 @@ def _fused_adam_(
     return None
 
 
-def update(fn,state,step):
-    param,grad,m,v=state
-    fn([param],[grad],[m],[v],[],[step],lr=.01,beta1=.9,beta2=.999,weight_decay=0.,eps=1e-8,amsgrad=False,maximize=False)
+def update(fn, state, step):
+    param, grad, m, v = state
+    fn(
+        [param],
+        [grad],
+        [m],
+        [v],
+        [],
+        [step],
+        lr=0.01,
+        beta1=0.9,
+        beta2=0.999,
+        weight_decay=0.0,
+        eps=1e-8,
+        amsgrad=False,
+        maximize=False,
+    )
     return state
 
-def copy_state(dst,src):
-    for a,b in zip(dst,src):
+
+def copy_state(dst, src):
+    for a, b in zip(dst, src):
         a.copy_(b)
 
 
 def bench__fused_adam(rows):
     torch.manual_seed(99)
-    seed=(torch.randn(rows),torch.randn(rows),torch.randn(rows)*.1,torch.rand(rows)*.1)
-    reference_state=tuple(t.clone() for t in seed)
-    triton_state=tuple(t.clone() for t in seed)
-    step=torch.tensor(1.)
+    seed = (
+        torch.randn(rows),
+        torch.randn(rows),
+        torch.randn(rows) * 0.1,
+        torch.rand(rows) * 0.1,
+    )
+    reference_state = tuple(t.clone() for t in seed)
+    triton_state = tuple(t.clone() for t in seed)
+    step = torch.tensor(1.0)
     return benchmark.compare_providers(
         f"_fused_adam(rows={rows})",
         {
-            "torch": lambda: update(torch.ops.aten._fused_adam_,reference_state,step),
-            "triton-riscv": lambda: update(_fused_adam_,triton_state,step),
+            "torch": lambda: update(torch.ops.aten._fused_adam_, reference_state, step),
+            "triton-riscv": lambda: update(_fused_adam_, triton_state, step),
         },
-        prepare={"torch":lambda:copy_state(reference_state,seed),"triton-riscv":lambda:copy_state(triton_state,seed)},
-        rtol=1e-06, atol=1e-07,
+        prepare={
+            "torch": lambda: copy_state(reference_state, seed),
+            "triton-riscv": lambda: copy_state(triton_state, seed),
+        },
+        rtol=1e-06,
+        atol=1e-07,
     )
 
 
