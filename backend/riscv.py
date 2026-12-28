@@ -181,6 +181,8 @@ _C_TYPES = {
     "u16": "uint16_t",
     "u32": "uint32_t",
     "u64": "uint64_t",
+    "fp16": "_Float16",
+    "f16": "_Float16",
     "fp32": "float",
     "f32": "float",
     "fp64": "double",
@@ -219,7 +221,7 @@ def _c_type(triton_type: str) -> str:
 
 def _c_literal(value, triton_type: str) -> str:
     dtype = triton_type[1:] if triton_type.startswith("*") else triton_type
-    if dtype in ("fp32", "f32"):
+    if dtype in ("fp16", "f16", "fp32", "f32"):
         value = float(value)
         if not (-float("inf") < value < float("inf")):
             raise ValueError("Non-finite standalone values are not supported")
@@ -280,8 +282,12 @@ def _generate_runner(
             extern_types.extend(["int64_t", "MemRef0 *"])
             call_args.extend(["0", f"&memref_{index}"])
 
-            format_spec = "%g" if c_type in ("float", "double") else "%lld"
-            cast = "(double)" if c_type in ("float", "double") else "(long long)"
+            format_spec = "%g" if c_type in ("_Float16", "float", "double") else "%lld"
+            cast = (
+                "(double)"
+                if c_type in ("_Float16", "float", "double")
+                else "(long long)"
+            )
             prints.extend(
                 [
                     f'  printf("{name}=[");',
@@ -307,10 +313,10 @@ def _generate_runner(
                 declarations.append(
                     f"  const {c_type} expected_{index}[{storage_size}] = {{{expected_init}}};"
                 )
-                if c_type in ("float", "double"):
+                if c_type in ("_Float16", "float", "double"):
                     condition = (
                         f"double diff = (double)arg_{index}[i] - expected_{index}[i]; "
-                        f"if (diff < 0) diff = -diff; if (diff > {atol:.17g})"
+                        f"if (diff < 0) diff = -diff; if (!(diff <= {atol:.17g}))"
                     )
                 else:
                     condition = f"if (arg_{index}[i] != expected_{index}[i])"
@@ -492,6 +498,7 @@ def _infer_triton_type(value) -> str:
         "uint16": "u16",
         "uint32": "u32",
         "uint64": "u64",
+        "float16": "fp16",
         "float32": "fp32",
         "float64": "fp64",
     }

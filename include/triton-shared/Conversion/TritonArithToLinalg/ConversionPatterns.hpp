@@ -1341,6 +1341,10 @@ struct MatmulConverter : public OpConversionPattern<triton::DotOp> {
     bool skipC = false;
     auto aElemType = cast<RankedTensorType>(opa.getType()).getElementType();
 
+    auto target = op->getParentOfType<ModuleOp>()->getAttrOfType<StringAttr>(
+        "triton_shared.target");
+    bool rvvDot = target && target.getValue() == "rvv" && !integers;
+
     // Integer contraction consumes the dot's accumulator directly.  Keeping the
     // incoming C tensor as the linalg output makes the reduction order explicit
     // and prevents a separate product tensor followed by a tensor add.  The
@@ -1376,7 +1380,11 @@ struct MatmulConverter : public OpConversionPattern<triton::DotOp> {
                                            ValueRange{init})
                         .result();
 
-      if (!integers && aElemType != elementType) {
+      // Widen inside the RVV microkernel to preserve FP16 storage.
+      bool wideningDot =
+          rvvDot && aElemType.isF16() && elementType.isF32() &&
+          cast<RankedTensorType>(opb.getType()).getElementType().isF16();
+      if (!integers && aElemType != elementType && !wideningDot) {
         // Promote float operands to accumulator type
         auto opaType = cast<RankedTensorType>(opa.getType());
         auto promotedAType =
@@ -1400,8 +1408,10 @@ struct MatmulConverter : public OpConversionPattern<triton::DotOp> {
                   ValueRange{opa, opb}, ValueRange{zeroes}, castAttr)
                   .getResult(0);
       } else {
+        // The RVV reduction starts with the incoming dot accumulator.
+        Value initial = rvvDot && !skipC ? opc : Value(zeroes);
         res = linalg::MatmulOp::create(rewriter, loc, ValueRange{opa, opb},
-                                       ValueRange{zeroes})
+                                       ValueRange{initial})
                   .getResult(0);
       }
     }
@@ -1427,7 +1437,7 @@ struct MatmulConverter : public OpConversionPattern<triton::DotOp> {
           matmul->setAttr("contract.accumulator_origin_id", id);
     }
 
-    if (!(emitContract && integers) && !skipC) {
+    if (!(emitContract && integers) && !rvvDot && !skipC) {
       if (integers)
         res = arith::AddIOp::create(rewriter, loc, opc, res);
       else
