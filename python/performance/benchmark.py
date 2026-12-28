@@ -279,6 +279,7 @@ def measure_callable(
     name,
     func,
     *,
+    prepare=None,
     repeats=20,
     warmup=5,
     percentiles=(),
@@ -287,10 +288,14 @@ def measure_callable(
     times = {timer_name: [] for timer_name in timers}
 
     for _ in range(warmup):
+        if prepare is not None:
+            prepare()
         func()
 
     result = None
     for _ in range(repeats):
+        if prepare is not None:
+            prepare()
         starts = {timer_name: timer() for timer_name, timer in timers.items()}
         result = func()
         _assert_cpu_tree(result, name)
@@ -501,6 +506,7 @@ def compare_providers(
     providers,
     *,
     baseline="torch",
+    prepare=None,
     check=True,
     rtol=1e-4,
     atol=1e-4,
@@ -514,20 +520,38 @@ def compare_providers(
 
     `providers` is an ordered mapping of provider name to zero-argument callable.
     The baseline provider is used as the correctness reference.
+    `prepare` optionally maps provider names to zero-argument callbacks that
+    reset inputs before each check, warmup and timed call, outside the timers.
+    Auto-generated Buddy providers reuse the baseline's callback by default.
     """
+    prepare = dict(prepare or {})
+    if BUDDY_PROVIDER not in providers and baseline in prepare:
+        prepare.setdefault(BUDDY_PROVIDER, prepare[baseline])
     providers = _with_optional_buddy_provider(providers, baseline)
     provider_errors = {}
+
+    def run_for_check(name):
+        reset = prepare.get(name)
+        if reset is not None:
+            reset()
+        return providers[name]()
 
     if check:
         if baseline not in providers:
             raise ValueError(f"baseline provider '{baseline}' is not in providers")
-        expected = providers[baseline]()
+        expected = run_for_check(baseline)
         _assert_cpu_tree(expected, baseline)
-        for provider_name, provider in providers.items():
+        if prepare:
+            import torch
+            from torch.utils._pytree import tree_map_only
+
+            # Resetting a shared input can overwrite an in-place baseline's result.
+            expected = tree_map_only(torch.Tensor, torch.clone, expected)
+        for provider_name in providers:
             if provider_name == baseline:
                 continue
             try:
-                actual = provider()
+                actual = run_for_check(provider_name)
             except Exception as exc:
                 if provider_name == BUDDY_PROVIDER:
                     provider_errors[provider_name] = f"{type(exc).__name__}: {exc}"
@@ -541,6 +565,7 @@ def compare_providers(
                     provider_errors[provider_name] = f"{type(exc).__name__}: {exc}"
                     continue
                 raise
+        del expected
 
     measured = {}
     for provider_name, provider in providers.items():
@@ -549,6 +574,7 @@ def compare_providers(
         measured[provider_name] = measure_callable(
             provider_name,
             provider,
+            prepare=prepare.get(provider_name),
             repeats=repeats,
             warmup=warmup,
             percentiles=percentiles,
